@@ -1,0 +1,2287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aetheris — 3D Planet Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        :root {
+            --glass-bg: rgba(9, 13, 24, 0.76);
+            --glass-border: rgba(148, 163, 184, 0.18);
+            --accent: #38bdf8;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #02040a;
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+        }
+        .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.55); }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(148, 163, 184, 0.24);
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #e0f2fe;
+            border: 2px solid #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+            transition: transform 0.12s ease, background 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+            background: #ffffff;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #e0f2fe;
+            border: 2px solid #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+            cursor: pointer;
+        }
+        input[type="color"] {
+            -webkit-appearance: none;
+            appearance: none;
+            border: 1px solid rgba(255,255,255,0.22);
+            border-radius: 6px;
+            width: 28px;
+            height: 22px;
+            padding: 0;
+            background: none;
+            cursor: pointer;
+            overflow: hidden;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: none; }
+
+        .toggle-track {
+            width: 34px;
+            height: 18px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.25);
+            position: relative;
+            transition: background 0.2s ease;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .toggle-track.active {
+            background: #0284c7;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+        }
+        .toggle-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #f8fafc;
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.2s ease;
+        }
+        .toggle-track.active .toggle-thumb { transform: translateX(16px); }
+
+        #sidebar {
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+        }
+        #sidebar.collapsed {
+            transform: translateX(calc(100% + 1.5rem));
+            opacity: 0;
+            pointer-events: none;
+        }
+        .ui-layer { transition: opacity 0.3s ease; }
+        .ui-hidden .ui-layer {
+            opacity: 0;
+            pointer-events: none;
+        }
+        #fade-overlay {
+            background: radial-gradient(circle at center, rgba(120, 185, 255, 0.22), rgba(2, 6, 16, 0.96));
+            transition: opacity 0.55s ease;
+        }
+        .chip-btn {
+            transition: all 0.15s ease;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden bg-[#02040a]">
+
+    <!-- Full-screen WebGL Canvas -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
+
+    <!-- Transition Haze Overlay -->
+    <div id="fade-overlay" class="fixed inset-0 z-40 pointer-events-none opacity-0"></div>
+
+    <!-- Orbital Hover Landing Tooltip -->
+    <div id="orbit-tooltip" class="fixed z-30 pointer-events-none opacity-0 transition-opacity duration-150 -translate-x-1/2 -translate-y-[125%]">
+        <div class="glass-panel rounded-xl px-3 py-2 min-w-[180px] border border-sky-400/40 shadow-2xl">
+            <div class="flex items-center justify-between gap-2 mb-1">
+                <span id="tt-biome" class="text-[11px] font-semibold text-sky-300">Temperate Forest</span>
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-300">
+                <span id="tt-latlon">12.4°N, 45.2°E</span>
+                <span id="tt-elev" class="text-right">420 m</span>
+                <span id="tt-temp" class="text-amber-300">16 °C</span>
+                <span class="text-right text-sky-200 font-sans font-medium">Click to Land</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Species Field Scanner Card -->
+    <div id="scanner-card" class="ui-layer fixed left-4 top-20 z-30 w-[270px] glass-panel rounded-2xl p-3.5 border border-emerald-400/35 opacity-0 pointer-events-none transition-all duration-200 -translate-x-2">
+        <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+                <div class="flex items-center gap-1.5">
+                    <span id="sc-cat" class="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Flora</span>
+                    <span id="sc-diet" class="text-[10px] text-slate-400">Photosynthetic</span>
+                </div>
+                <h3 id="sc-name" class="text-sm font-semibold text-white mt-1 leading-tight">Aetheris Willow</h3>
+                <p id="sc-sci" class="text-[11px] italic text-sky-300/90 leading-tight">Lumina frondalis</p>
+            </div>
+            <button id="sc-close" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 my-2.5 text-center">
+            <div class="bg-slate-900/55 rounded-lg p-1.5 border border-slate-700/50">
+                <div class="text-[9px] text-slate-400 uppercase">Height</div>
+                <div id="sc-height" class="font-mono-tech text-[11px] text-white">14.2 m</div>
+            </div>
+            <div class="bg-slate-900/55 rounded-lg p-1.5 border border-slate-700/50">
+                <div class="text-[9px] text-slate-400 uppercase">Mass</div>
+                <div id="sc-mass" class="font-mono-tech text-[11px] text-white">3.4 t</div>
+            </div>
+            <div class="bg-slate-900/55 rounded-lg p-1.5 border border-slate-700/50">
+                <div class="text-[9px] text-slate-400 uppercase">Gravity</div>
+                <div id="sc-grav" class="font-mono-tech text-[11px] text-white">1.00 g</div>
+            </div>
+        </div>
+        <p id="sc-note" class="text-[11px] text-slate-300 leading-relaxed">Thrives in mineral-rich coastal mists, storing solar energy in translucent veins that pulse softly after dusk.</p>
+    </div>
+
+    <!-- Top-Left Brand & Mode Switch -->
+    <div class="ui-layer fixed top-4 left-4 z-20 flex flex-wrap items-center gap-2 max-w-[65vw]">
+        <div class="glass-panel px-3 py-2 rounded-xl flex items-center gap-2.5">
+            <div id="mode-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] animate-pulse"></div>
+            <div>
+                <h1 class="text-xs font-semibold tracking-[0.18em] uppercase text-white leading-none">Aetheris</h1>
+                <p id="mode-label" class="text-[10px] text-sky-300 tracking-wider mt-0.5 leading-none font-mono-tech">ORBITAL VIEW</p>
+            </div>
+        </div>
+
+        <button id="btn-mode-action" class="glass-panel px-3 py-2 rounded-xl text-xs font-semibold text-white bg-sky-500/25 border-sky-400/50 hover:bg-sky-500/40 transition flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+            <span id="mode-action-text">Land Anywhere</span>
+        </button>
+
+        <button id="btn-play-pause" title="Play / Pause (Space)" class="glass-panel px-2.5 py-2 rounded-xl text-xs font-medium text-slate-200 hover:text-white hover:border-sky-400/50 transition flex items-center gap-1.5 cursor-pointer">
+            <svg id="icon-pause" class="w-3.5 h-3.5 text-sky-400" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            <svg id="icon-play" class="w-3.5 h-3.5 text-emerald-400 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <span id="play-pause-label" class="hidden sm:inline">Live</span>
+        </button>
+
+        <button id="btn-audio" title="Toggle Ambient Audio" class="glass-panel px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:border-sky-400/50 transition flex items-center gap-1.5 cursor-pointer">
+            <svg id="icon-audio-off" class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+            <svg id="icon-audio-on" class="w-3.5 h-3.5 text-emerald-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+            <span class="hidden md:inline">Audio</span>
+        </button>
+
+        <button id="btn-snapshot" title="Save PNG Snapshot" class="glass-panel px-2.5 py-2 rounded-xl text-xs font-medium text-slate-200 hover:text-white hover:border-sky-400/50 transition flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span class="hidden lg:inline">Snapshot</span>
+        </button>
+    </div>
+
+    <!-- Subtle Hint Pill -->
+    <div id="hint-pill" class="ui-layer fixed top-16 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+        <div class="glass-panel px-3.5 py-1.5 rounded-full text-[11px] text-sky-100/90 border border-sky-400/25 flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping"></span>
+            <span id="hint-text">Hover &amp; click anywhere on the planet to land</span>
+        </div>
+    </div>
+
+    <!-- Top-Right Toggle Buttons -->
+    <div class="fixed top-4 right-4 z-30 flex items-center gap-2">
+        <button id="btn-hide-ui" title="Wallpaper Mode (H)" class="glass-panel px-2.5 py-2 rounded-xl text-xs text-slate-300 hover:text-white hover:border-sky-400/50 transition cursor-pointer flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            <span id="hide-ui-label" class="hidden sm:inline">Hide UI</span>
+        </button>
+        <button id="btn-toggle-sidebar" title="Toggle Controls Panel" class="ui-layer glass-panel px-3 py-2 rounded-xl text-xs font-medium text-sky-300 hover:text-white hover:border-sky-400/50 transition cursor-pointer flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span>Controls</span>
+        </button>
+    </div>
+
+    <!-- Bottom-Left Adaptive Telemetry HUD -->
+    <div id="telemetry-hud" class="ui-layer fixed bottom-4 left-4 z-20 max-w-[calc(100vw-2rem)]">
+        <!-- Orbit Telemetry -->
+        <div id="hud-orbit" class="glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div class="flex items-center gap-2 pr-3 border-r border-slate-700/60">
+                <span class="text-[10px] uppercase tracking-widest text-slate-400">World</span>
+                <span id="tel-type" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">Terran</span>
+            </div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Gravity</span><span id="tel-grav" class="font-mono-tech text-xs text-white">1.00 g</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Temp</span><span id="tel-temp" class="font-mono-tech text-xs text-white">14.8 °C</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Ocean</span><span id="tel-ocean" class="font-mono-tech text-xs text-white">68%</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Moons</span><span id="tel-moons" class="font-mono-tech text-xs text-white">1</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Seed</span><span id="tel-seed" class="font-mono-tech text-xs text-sky-300">42819</span></div>
+        </div>
+        <!-- Surface Telemetry -->
+        <div id="hud-surface" class="hidden glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div class="flex items-center gap-2 pr-3 border-r border-slate-700/60">
+                <span class="text-[10px] uppercase tracking-widest text-slate-400">Biome</span>
+                <span id="surf-biome" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Temperate Forest</span>
+            </div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Coords</span><span id="surf-coords" class="font-mono-tech text-xs text-white">12.4°N 45.2°E</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Elevation</span><span id="surf-elev" class="font-mono-tech text-xs text-white">420 m</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Local Temp</span><span id="surf-temp" class="font-mono-tech text-xs text-amber-300">16 °C</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Flora / Fauna</span><span id="surf-life" class="font-mono-tech text-xs text-emerald-300">6 spp / 18</span></div>
+            <div class="flex flex-col"><span class="text-[9px] uppercase tracking-widest text-slate-400">Mode</span><span id="surf-move" class="font-mono-tech text-xs text-sky-300">Walk</span></div>
+        </div>
+    </div>
+
+    <!-- Surface Quick Time-of-Day Bar -->
+    <div id="surface-tod-bar" class="hidden ui-layer fixed bottom-4 left-1/2 -translate-x-1/2 lg:left-auto lg:right-[345px] lg:translate-x-0 z-20">
+        <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2">
+            <button data-tod="0.24" class="tod-btn px-2 py-1 rounded-lg text-[10px] font-medium bg-slate-800/60 hover:bg-amber-500/25 text-amber-200 border border-slate-700/60 cursor-pointer transition">Dawn</button>
+            <button data-tod="0.50" class="tod-btn px-2 py-1 rounded-lg text-[10px] font-medium bg-sky-500/25 text-white border border-sky-400/50 cursor-pointer transition">Noon</button>
+            <button data-tod="0.76" class="tod-btn px-2 py-1 rounded-lg text-[10px] font-medium bg-slate-800/60 hover:bg-orange-500/25 text-orange-200 border border-slate-700/60 cursor-pointer transition">Sunset</button>
+            <button data-tod="0.04" class="tod-btn px-2 py-1 rounded-lg text-[10px] font-medium bg-slate-800/60 hover:bg-indigo-500/30 text-indigo-200 border border-slate-700/60 cursor-pointer transition">Night</button>
+            <button id="btn-walk-fly" class="ml-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 cursor-pointer transition">Fly: Off</button>
+        </div>
+    </div>
+
+    <!-- Collapsible Right Customization Sidebar -->
+    <aside id="sidebar" class="ui-layer fixed top-16 bottom-4 right-4 z-20 w-[305px] sm:w-[325px] glass-panel rounded-2xl flex flex-col overflow-hidden">
+        <!-- Sidebar Seed Header -->
+        <div class="p-3 border-b border-slate-700/50 flex items-center justify-between gap-2 shrink-0">
+            <div>
+                <span class="text-[9px] uppercase tracking-widest text-slate-400 block">World Seed</span>
+                <span id="seed-display" class="font-mono-tech text-xs font-semibold text-sky-300">42819</span>
+            </div>
+            <button id="btn-randomize" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-[11px] font-medium transition flex items-center gap-1.5 cursor-pointer">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                Random World
+            </button>
+        </div>
+
+        <!-- Tabs -->
+        <div class="grid grid-cols-5 border-b border-slate-700/50 text-[10px] font-medium shrink-0">
+            <button data-tab="surface" class="tab-btn py-2.5 text-sky-300 border-b-2 border-sky-400 bg-sky-400/5 transition cursor-pointer">Surface</button>
+            <button data-tab="atmosphere" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer">Atmo</button>
+            <button data-tab="orbit" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer">Orbit</button>
+            <button data-tab="cosmos" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer">Cosmos</button>
+            <button data-tab="life" class="tab-btn py-2.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer">Life</button>
+        </div>
+
+        <!-- Scrollable Controls Body -->
+        <div class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-4">
+
+            <!-- SURFACE TAB -->
+            <div id="tab-surface" class="tab-content space-y-4">
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-slate-400 mb-2">World Presets</label>
+                    <div class="grid grid-cols-2 gap-1.5" id="preset-grid">
+                        <button data-preset="earth" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-sky-400/60 bg-sky-500/20 text-white transition cursor-pointer text-left">Earth-Like</button>
+                        <button data-preset="alien" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition cursor-pointer text-left">Alien Jungle</button>
+                        <button data-preset="dune" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition cursor-pointer text-left">Arid Dune</button>
+                        <button data-preset="ice" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition cursor-pointer text-left">Ice World</button>
+                        <button data-preset="lava" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition cursor-pointer text-left">Volcanic Core</button>
+                        <button data-preset="ocean" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition cursor-pointer text-left">Archipelago</button>
+                        <button data-preset="gas" class="preset-btn col-span-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 hover:border-slate-500 transition cursor-pointer text-center">Ringed Gas Giant</button>
+                    </div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div class="space-y-3">
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Ocean Level</span><span id="val-ocean" class="font-mono-tech text-sky-300">0.48</span></div><input id="sl-ocean" type="range" min="0" max="0.82" step="0.01" value="0.48"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Continent Scale</span><span id="val-scale" class="font-mono-tech text-sky-300">1.90</span></div><input id="sl-scale" type="range" min="0.8" max="4.2" step="0.05" value="1.90"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Mountain Relief</span><span id="val-relief" class="font-mono-tech text-sky-300">1.20</span></div><input id="sl-relief" type="range" min="0.1" max="3.0" step="0.05" value="1.20"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Surface Temp</span><span id="val-temp" class="font-mono-tech text-sky-300">0.52</span></div><input id="sl-temp" type="range" min="0" max="1" step="0.01" value="0.52"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">City Lights</span><span id="val-cities" class="font-mono-tech text-sky-300">0.65</span></div><input id="sl-cities" type="range" min="0" max="1" step="0.01" value="0.65"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Gravity (g)</span><span id="val-grav" class="font-mono-tech text-sky-300">1.00</span></div><input id="sl-grav" type="range" min="0.3" max="2.4" step="0.05" value="1.00"></div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-slate-400 mb-2">Biome Tints</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <label class="flex flex-col items-center gap-1 p-2 rounded-lg bg-slate-800/40 border border-slate-700/50 cursor-pointer"><input id="col-ocean" type="color" value="#0c4a7a"><span class="text-[10px] text-slate-300">Ocean</span></label>
+                        <label class="flex flex-col items-center gap-1 p-2 rounded-lg bg-slate-800/40 border border-slate-700/50 cursor-pointer"><input id="col-land" type="color" value="#3d7a47"><span class="text-[10px] text-slate-300">Land</span></label>
+                        <label class="flex flex-col items-center gap-1 p-2 rounded-lg bg-slate-800/40 border border-slate-700/50 cursor-pointer"><input id="col-atmo" type="color" value="#4ea8ff"><span class="text-[10px] text-slate-300">Atmo</span></label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ATMOSPHERE TAB -->
+            <div id="tab-atmosphere" class="tab-content hidden space-y-4">
+                <div class="space-y-3">
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Atmosphere Density</span><span id="val-atmo" class="font-mono-tech text-sky-300">0.85</span></div><input id="sl-atmo" type="range" min="0" max="1.6" step="0.02" value="0.85"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Sunset Warmth</span><span id="val-sunset" class="font-mono-tech text-sky-300">0.75</span></div><input id="sl-sunset" type="range" min="0" max="1.6" step="0.05" value="0.75"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Cloud Coverage</span><span id="val-cloud" class="font-mono-tech text-sky-300">0.52</span></div><input id="sl-cloud" type="range" min="0" max="1" step="0.01" value="0.52"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Cloud Wind Speed</span><span id="val-wind" class="font-mono-tech text-sky-300">1.00</span></div><input id="sl-wind" type="range" min="0" max="4" step="0.05" value="1.00"></div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between"><span class="text-xs text-slate-300">Cosmic Aurora Ribbons</span><div id="tog-aurora" class="toggle-track active"><div class="toggle-thumb"></div></div></div>
+                    <div class="flex items-center justify-between"><span class="text-xs text-slate-300">Volcanic Lava Fissures</span><div id="tog-lava" class="toggle-track"><div class="toggle-thumb"></div></div></div>
+                    <div class="flex items-center justify-between"><span class="text-xs text-slate-300">Gas Giant Banded Swirls</span><div id="tog-gas" class="toggle-track"><div class="toggle-thumb"></div></div></div>
+                </div>
+            </div>
+
+            <!-- ORBIT TAB -->
+            <div id="tab-orbit" class="tab-content hidden space-y-4">
+                <div class="space-y-3">
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Axial Tilt (°)</span><span id="val-tilt" class="font-mono-tech text-sky-300">23.4°</span></div><input id="sl-tilt" type="range" min="-45" max="45" step="0.5" value="23.4"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Rotation Speed</span><span id="val-rot" class="font-mono-tech text-sky-300">1.00x</span></div><input id="sl-rot" type="range" min="0" max="4" step="0.05" value="1.0"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Sun Angle (°)</span><span id="val-sun" class="font-mono-tech text-sky-300">35°</span></div><input id="sl-sun" type="range" min="0" max="360" step="1" value="35"></div>
+                    <div class="flex items-center justify-between pt-1"><span class="text-xs text-slate-300">Auto-Orbit Sun</span><div id="tog-autosun" class="toggle-track"><div class="toggle-thumb"></div></div></div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between"><span class="text-xs font-medium text-slate-200">Planetary Rings</span><div id="tog-rings" class="toggle-track active"><div class="toggle-thumb"></div></div></div>
+                    <div id="ring-controls" class="space-y-3 transition-opacity">
+                        <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Ring Tilt (°)</span><span id="val-ring-tilt" class="font-mono-tech text-sky-300">14°</span></div><input id="sl-ring-tilt" type="range" min="-40" max="40" step="1" value="14"></div>
+                        <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Ring Opacity</span><span id="val-ring-op" class="font-mono-tech text-sky-300">0.78</span></div><input id="sl-ring-op" type="range" min="0.1" max="1" step="0.02" value="0.78"></div>
+                    </div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-slate-400 mb-2">Orbiting Moons</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button data-moons="0" class="moon-btn py-1.5 rounded-lg text-xs border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer">0</button>
+                        <button data-moons="1" class="moon-btn py-1.5 rounded-lg text-xs border border-sky-400/60 bg-sky-500/20 text-white cursor-pointer">1</button>
+                        <button data-moons="2" class="moon-btn py-1.5 rounded-lg text-xs border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer">2</button>
+                    </div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-widest text-slate-400 mb-2">Camera Viewpoints</label>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button data-cam="hero" class="cam-btn py-1.5 rounded-lg text-[11px] bg-slate-800/60 border border-slate-700/60 hover:border-sky-400/50 text-slate-200 cursor-pointer">Hero Orbit</button>
+                        <button data-cam="terminator" class="cam-btn py-1.5 rounded-lg text-[11px] bg-slate-800/60 border border-slate-700/60 hover:border-sky-400/50 text-slate-200 cursor-pointer">Terminator</button>
+                        <button data-cam="night" class="cam-btn py-1.5 rounded-lg text-[11px] bg-slate-800/60 border border-slate-700/60 hover:border-sky-400/50 text-slate-200 cursor-pointer">Night Side</button>
+                        <button data-cam="pole" class="cam-btn py-1.5 rounded-lg text-[11px] bg-slate-800/60 border border-slate-700/60 hover:border-sky-400/50 text-slate-200 cursor-pointer">North Pole</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COSMOS TAB (NEW) -->
+            <div id="tab-cosmos" class="tab-content hidden space-y-4">
+                <div class="flex items-center justify-between">
+                    <label class="text-[10px] uppercase tracking-widest text-slate-400">Cosmos Themes</label>
+                    <button id="btn-rand-cosmos" class="px-2.5 py-1 rounded-lg bg-fuchsia-500/20 hover:bg-fuchsia-500/35 border border-fuchsia-400/40 text-fuchsia-200 text-[10px] font-medium cursor-pointer transition">Randomize Cosmos</button>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5" id="cosmos-preset-grid">
+                    <button data-cpreset="realism" class="cpreset-btn px-2 py-1.5 rounded-lg text-[10px] font-medium border border-sky-400/60 bg-sky-500/20 text-white cursor-pointer text-left">Deep Field</button>
+                    <button data-cpreset="carina" class="cpreset-btn px-2 py-1.5 rounded-lg text-[10px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer text-left">Carina Sunset</button>
+                    <button data-cpreset="emerald" class="cpreset-btn px-2 py-1.5 rounded-lg text-[10px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer text-left">Emerald Veil</button>
+                    <button data-cpreset="violet" class="cpreset-btn px-2 py-1.5 rounded-lg text-[10px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer text-left">Cosmic Violet</button>
+                    <button data-cpreset="golden" class="cpreset-btn px-2 py-1.5 rounded-lg text-[10px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer text-left">Golden Core</button>
+                    <button data-cpreset="crimson" class="cpreset-btn px-2 py-1.5 rounded-lg text-[10px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer text-left">Crimson Rift</button>
+                    <button data-cpreset="minimal" class="cpreset-btn col-span-2 px-2 py-1.5 rounded-lg text-[10px] font-medium border border-slate-700/70 bg-slate-800/50 text-slate-300 cursor-pointer text-center">Deep Space Minimal</button>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div class="space-y-3">
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Nebula Intensity</span><span id="val-neb-int" class="font-mono-tech text-sky-300">0.95</span></div><input id="sl-neb-int" type="range" min="0" max="2.0" step="0.05" value="0.95"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Nebula Scale / Swirl</span><span id="val-neb-scale" class="font-mono-tech text-sky-300">1.85</span></div><input id="sl-neb-scale" type="range" min="0.6" max="4.0" step="0.05" value="1.85"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Star Brightness</span><span id="val-star-br" class="font-mono-tech text-sky-300">1.15</span></div><input id="sl-star-br" type="range" min="0.2" max="2.2" step="0.05" value="1.15"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Twinkle Speed</span><span id="val-twinkle" class="font-mono-tech text-sky-300">1.20</span></div><input id="sl-twinkle" type="range" min="0" max="4.0" step="0.1" value="1.20"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Galaxy Count</span><span id="val-gal-cnt" class="font-mono-tech text-sky-300">14</span></div><input id="sl-gal-cnt" type="range" min="0" max="24" step="1" value="14"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Galaxy Scale &amp; Glow</span><span id="val-gal-sc" class="font-mono-tech text-sky-300">1.05</span></div><input id="sl-gal-sc" type="range" min="0.4" max="2.2" step="0.05" value="1.05"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Milky Way Intensity</span><span id="val-mw-int" class="font-mono-tech text-sky-300">0.85</span></div><input id="sl-mw-int" type="range" min="0" max="2.0" step="0.05" value="0.85"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Milky Way Tilt (°)</span><span id="val-mw-tilt" class="font-mono-tech text-sky-300">28°</span></div><input id="sl-mw-tilt" type="range" min="-90" max="90" step="1" value="28"></div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div class="grid grid-cols-3 gap-2">
+                    <label class="flex flex-col items-center gap-1 p-2 rounded-lg bg-slate-800/40 border border-slate-700/50 cursor-pointer"><input id="col-neb1" type="color" value="#1e40af"><span class="text-[9px] text-slate-300">Nebula 1</span></label>
+                    <label class="flex flex-col items-center gap-1 p-2 rounded-lg bg-slate-800/40 border border-slate-700/50 cursor-pointer"><input id="col-neb2" type="color" value="#7e22ce"><span class="text-[9px] text-slate-300">Nebula 2</span></label>
+                    <label class="flex flex-col items-center gap-1 p-2 rounded-lg bg-slate-800/40 border border-slate-700/50 cursor-pointer"><input id="col-neb3" type="color" value="#06b6d4"><span class="text-[9px] text-slate-300">Accent</span></label>
+                </div>
+            </div>
+
+            <!-- LIFE & LANDING TAB (NEW) -->
+            <div id="tab-life" class="tab-content hidden space-y-4">
+                <div class="space-y-2">
+                    <label class="block text-[10px] uppercase tracking-widest text-slate-400">Quick Landing</label>
+                    <button id="btn-land-random" class="w-full py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-200 text-xs font-semibold transition cursor-pointer">Land at Random Spot</button>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button data-jump="forest" class="jump-btn py-1.5 rounded-lg text-[10px] bg-slate-800/60 border border-slate-700/60 hover:border-emerald-400/50 text-slate-200 cursor-pointer">Forest</button>
+                        <button data-jump="coast" class="jump-btn py-1.5 rounded-lg text-[10px] bg-slate-800/60 border border-slate-700/60 hover:border-sky-400/50 text-slate-200 cursor-pointer">Coast / Island</button>
+                        <button data-jump="desert" class="jump-btn py-1.5 rounded-lg text-[10px] bg-slate-800/60 border border-slate-700/60 hover:border-amber-400/50 text-slate-200 cursor-pointer">Desert Oasis</button>
+                        <button data-jump="polar" class="jump-btn py-1.5 rounded-lg text-[10px] bg-slate-800/60 border border-slate-700/60 hover:border-cyan-400/50 text-slate-200 cursor-pointer">Polar Tundra</button>
+                    </div>
+                </div>
+                <div class="h-px bg-slate-700/50"></div>
+                <div class="space-y-3">
+                    <label class="block text-[10px] uppercase tracking-widest text-slate-400">Ecosystem Tuning</label>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Flora Density</span><span id="val-flora-d" class="font-mono-tech text-emerald-300">1.00</span></div><input id="sl-flora-d" type="range" min="0.2" max="1.6" step="0.05" value="1.00"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Fauna Density</span><span id="val-fauna-d" class="font-mono-tech text-emerald-300">1.00</span></div><input id="sl-fauna-d" type="range" min="0.0" max="1.8" step="0.1" value="1.00"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Exotic / Alienness</span><span id="val-exotic" class="font-mono-tech text-fuchsia-300">0.35</span></div><input id="sl-exotic" type="range" min="0" max="1" step="0.05" value="0.35"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Flora Scale</span><span id="val-flora-s" class="font-mono-tech text-emerald-300">1.00</span></div><input id="sl-flora-s" type="range" min="0.5" max="1.8" step="0.05" value="1.00"></div>
+                    <div><div class="flex justify-between text-[11px] mb-1"><span class="text-slate-300">Surface Time of Day</span><span id="val-tod" class="font-mono-tech text-amber-300">12:00</span></div><input id="sl-tod" type="range" min="0" max="1" step="0.005" value="0.50"></div>
+                </div>
+                <button id="btn-reseed-eco" class="w-full py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700/80 border border-slate-600/60 text-slate-200 text-xs font-medium transition cursor-pointer">Reseed Local Ecosystem</button>
+                <button id="btn-return-orbit" class="w-full py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/45 text-sky-200 text-xs font-medium transition cursor-pointer">Return to Orbit (T)</button>
+                <p class="text-[10px] text-slate-400 leading-relaxed">In Surface Mode: drag to look 360°, <span class="text-slate-200">WASD/Arrows</span> to explore, <span class="text-slate-200">Shift</span> sprint, <span class="text-slate-200">E/Q</span> fly altitude, and click any plant or animal to scan it.</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass-panel text-xs font-medium text-sky-200 opacity-0 pointer-events-none transition-opacity duration-300">
+        Snapshot saved
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============================================================
+        // 1. CORE STATE, WORLD PRESETS & COSMOS PRESETS
+        // ============================================================
+        const PLANET_RADIUS = 1.0;
+
+        const state = {
+            mode: 'orbit', // 'orbit' | 'surface'
+            preset: 'earth',
+            seed: 42819,
+            oceanLevel: 0.48,
+            continentScale: 1.90,
+            mountainRelief: 1.20,
+            temperature: 0.52,
+            cityLights: 0.65,
+            gravity: 1.0,
+            oceanColor: '#0c4a7a',
+            landColor: '#3d7a47',
+            atmoColor: '#4ea8ff',
+            atmoDensity: 0.85,
+            sunsetWarmth: 0.75,
+            cloudCoverage: 0.52,
+            cloudWind: 1.0,
+            auroraEnabled: true,
+            lavaMode: 0,
+            gasMode: 0,
+            axialTilt: 23.4,
+            rotSpeed: 1.0,
+            sunAngle: 35,
+            autoSun: false,
+            showRings: true,
+            ringTilt: 14,
+            ringOpacity: 0.78,
+            moonsCount: 1,
+            paused: false,
+            // Landing
+            landingLat: 18.0,
+            landingLon: 24.0,
+            hasLanded: false,
+            timeOfDay: 0.52, // 0..1 (0.5 = noon, 0.04 = night)
+            flyMode: false,
+            // Ecosystem
+            floraDensity: 1.0,
+            faunaDensity: 1.0,
+            exoticness: 0.35,
+            floraScale: 1.0,
+            ecoSeed: 101,
+            // Cosmos
+            cosmosPreset: 'realism',
+            cosmosSeed: 771,
+            nebulaIntensity: 0.95,
+            nebulaScale: 1.85,
+            starBrightness: 1.15,
+            twinkleSpeed: 1.20,
+            galaxyCount: 14,
+            galaxyScale: 1.05,
+            mwIntensity: 0.85,
+            mwTilt: 28,
+            nebColor1: '#1e40af',
+            nebColor2: '#7e22ce',
+            nebColor3: '#06b6d4',
+            audioEnabled: false
+        };
+
+        const PRESETS = {
+            earth: { oceanLevel: 0.48, continentScale: 1.90, mountainRelief: 1.20, temperature: 0.52, cityLights: 0.65, gravity: 1.0, oceanColor: '#0c4a7a', landColor: '#3d7a47', atmoColor: '#4ea8ff', atmoDensity: 0.85, cloudCoverage: 0.52, cloudWind: 1.0, lavaMode: 0, gasMode: 0, showRings: true, axialTilt: 23.4, moonsCount: 1, exoticness: 0.2 },
+            alien: { oceanLevel: 0.44, continentScale: 2.35, mountainRelief: 1.65, temperature: 0.68, cityLights: 0.25, gravity: 0.72, oceanColor: '#0b5d69', landColor: '#6f32a8', atmoColor: '#38f2c2', atmoDensity: 1.05, cloudCoverage: 0.48, cloudWind: 1.4, lavaMode: 0, gasMode: 0, showRings: true, axialTilt: 16, moonsCount: 2, exoticness: 0.92 },
+            dune:  { oceanLevel: 0.08, continentScale: 1.75, mountainRelief: 1.85, temperature: 0.88, cityLights: 0.15, gravity: 1.15, oceanColor: '#2d3b42', landColor: '#c48141', atmoColor: '#f5a962', atmoDensity: 0.55, cloudCoverage: 0.16, cloudWind: 1.8, lavaMode: 0, gasMode: 0, showRings: false, axialTilt: 12, moonsCount: 1, exoticness: 0.35 },
+            ice:   { oceanLevel: 0.35, continentScale: 2.15, mountainRelief: 1.40, temperature: 0.08, cityLights: 0.05, gravity: 0.88, oceanColor: '#173854', landColor: '#c9e1f2', atmoColor: '#90d5ff', atmoDensity: 0.72, cloudCoverage: 0.36, cloudWind: 0.85, lavaMode: 0, gasMode: 0, showRings: true, axialTilt: 28, moonsCount: 1, exoticness: 0.45 },
+            lava:  { oceanLevel: 0.42, continentScale: 2.60, mountainRelief: 2.10, temperature: 0.96, cityLights: 0.0, gravity: 1.42, oceanColor: '#1a0a07', landColor: '#2c2220', atmoColor: '#ff5d2e', atmoDensity: 0.90, cloudCoverage: 0.28, cloudWind: 1.6, lavaMode: 1, gasMode: 0, showRings: false, axialTilt: 18, moonsCount: 1, exoticness: 0.75 },
+            ocean: { oceanLevel: 0.72, continentScale: 3.10, mountainRelief: 1.05, temperature: 0.62, cityLights: 0.35, gravity: 0.94, oceanColor: '#055c9d', landColor: '#2b9365', atmoColor: '#56b4ff', atmoDensity: 0.95, cloudCoverage: 0.60, cloudWind: 1.25, lavaMode: 0, gasMode: 0, showRings: false, axialTilt: 21, moonsCount: 1, exoticness: 0.4 },
+            gas:   { oceanLevel: 0.0, continentScale: 1.60, mountainRelief: 0.3, temperature: 0.42, cityLights: 0.0, gravity: 1.95, oceanColor: '#b57b4a', landColor: '#e0b084', atmoColor: '#e8b682', atmoDensity: 1.15, cloudCoverage: 0.38, cloudWind: 2.4, lavaMode: 0, gasMode: 1, showRings: true, axialTilt: 26, moonsCount: 2, exoticness: 0.95 }
+        };
+
+        const COSMOS_PRESETS = {
+            realism: { nebulaIntensity: 0.95, nebulaScale: 1.85, starBrightness: 1.15, mwIntensity: 0.85, galaxyCount: 14, nebColor1: '#1e40af', nebColor2: '#7e22ce', nebColor3: '#06b6d4' },
+            carina:  { nebulaIntensity: 1.35, nebulaScale: 1.55, starBrightness: 1.25, mwIntensity: 0.95, galaxyCount: 12, nebColor1: '#9a3412', nebColor2: '#0e7490', nebColor3: '#fbbf24' },
+            emerald: { nebulaIntensity: 1.25, nebulaScale: 2.05, starBrightness: 1.1, mwIntensity: 0.75, galaxyCount: 15, nebColor1: '#065f46', nebColor2: '#0e7490', nebColor3: '#34d399' },
+            violet:  { nebulaIntensity: 1.4, nebulaScale: 1.7, starBrightness: 1.3, mwIntensity: 1.0, galaxyCount: 18, nebColor1: '#4c1d95', nebColor2: '#be185d', nebColor3: '#38bdf8' },
+            golden:  { nebulaIntensity: 1.2, nebulaScale: 1.6, starBrightness: 1.2, mwIntensity: 1.2, galaxyCount: 10, nebColor1: '#78350f', nebColor2: '#b45309', nebColor3: '#fde68a' },
+            crimson: { nebulaIntensity: 1.3, nebulaScale: 2.15, starBrightness: 1.05, mwIntensity: 0.7, galaxyCount: 13, nebColor1: '#7f1d1d', nebColor2: '#581c87', nebColor3: '#fb7185' },
+            minimal: { nebulaIntensity: 0.18, nebulaScale: 1.5, starBrightness: 1.35, mwIntensity: 0.35, galaxyCount: 6, nebColor1: '#0f172a', nebColor2: '#1e293b', nebColor3: '#38bdf8' }
+        };
+
+        // ============================================================
+        // 2. DETERMINISTIC PRNG & SHARED 3D NOISE (JS ↔ GLSL)
+        // ============================================================
+        function createRNG(seed) {
+            let s = seed >>> 0;
+            return () => {
+                s += 0x6D2B79F5;
+                let t = Math.imul(s ^ (s >>> 15), 1 | s);
+                t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+
+        function fract(x) { return x - Math.floor(x); }
+        function hash31JS(x, y, z) {
+            let px = fract(x * 0.1031);
+            let py = fract(y * 0.1031);
+            let pz = fract(z * 0.1031);
+            const d = px * (py + 33.33) + py * (pz + 33.33) + pz * (px + 33.33);
+            px += d; py += d; pz += d;
+            return fract((px + py) * pz);
+        }
+        function vnoiseJS(x, y, z) {
+            const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+            let fx = x - ix, fy = y - iy, fz = z - iz;
+            fx = fx * fx * (3 - 2 * fx);
+            fy = fy * fy * (3 - 2 * fy);
+            fz = fz * fz * (3 - 2 * fz);
+            const n000 = hash31JS(ix, iy, iz), n100 = hash31JS(ix + 1, iy, iz);
+            const n010 = hash31JS(ix, iy + 1, iz), n110 = hash31JS(ix + 1, iy + 1, iz);
+            const n001 = hash31JS(ix, iy, iz + 1), n101 = hash31JS(ix + 1, iy, iz + 1);
+            const n011 = hash31JS(ix, iy + 1, iz + 1), n111 = hash31JS(ix + 1, iy + 1, iz + 1);
+            const nx00 = n000 + (n100 - n000) * fx;
+            const nx10 = n010 + (n110 - n010) * fx;
+            const nx01 = n001 + (n101 - n001) * fx;
+            const nx11 = n011 + (n111 - n011) * fx;
+            const nxy0 = nx00 + (nx10 - nx00) * fy;
+            const nxy1 = nx01 + (nx11 - nx01) * fy;
+            return nxy0 + (nxy1 - nxy0) * fz;
+        }
+        function fbm4JS(x, y, z) {
+            let v = 0, a = 0.5;
+            for (let i = 0; i < 4; i++) {
+                v += a * vnoiseJS(x, y, z);
+                const nx = 0.80 * y + 0.60 * z;
+                const ny = -0.80 * x + 0.36 * y - 0.48 * z;
+                const nz = -0.60 * x - 0.48 * y + 0.64 * z;
+                x = nx * 2.03 + 11.3; y = ny * 2.03 + 4.9; z = nz * 2.03 + 8.2;
+                a *= 0.5;
+            }
+            return v;
+        }
+        function ridgedJS(x, y, z) {
+            let v = 0, a = 0.5;
+            for (let i = 0; i < 4; i++) {
+                const n = 1.0 - Math.abs(vnoiseJS(x, y, z) * 2.0 - 1.0);
+                v += a * n * n;
+                const nx = 0.80 * y + 0.60 * z;
+                const ny = -0.80 * x + 0.36 * y - 0.48 * z;
+                const nz = -0.60 * x - 0.48 * y + 0.64 * z;
+                x = nx * 2.12 + 3.1; y = ny * 2.12 + 9.4; z = nz * 2.12 + 2.7;
+                a *= 0.5;
+            }
+            return v;
+        }
+        function getSeedVec3(seedNum) {
+            const s = seedNum * 0.001;
+            return [Math.sin(s * 12.989) * 10.0, Math.cos(s * 78.233) * 10.0, Math.sin(s * 39.425) * 10.0];
+        }
+        function samplePlanetHeightJS(dir) {
+            const sv = getSeedVec3(state.seed);
+            const qx = dir.x * state.continentScale + sv[0];
+            const qy = dir.y * state.continentScale + sv[1];
+            const qz = dir.z * state.continentScale + sv[2];
+            const wx = fbm4JS(qx, qy + 1.7, qz + 2.3);
+            const wy = fbm4JS(qx + 5.2, qy + 1.3, qz + 0.8);
+            const wz = fbm4JS(qx + 2.9, qy + 4.1, qz + 3.7);
+            const base = fbm4JS(qx + 0.55 * wx, qy + 0.55 * wy, qz + 0.55 * wz);
+            const ridges = ridgedJS(qx * 2.15 + 0.35 * wx, qy * 2.15 + 0.35 * wy, qz * 2.15 + 0.35 * wz);
+            return base * 0.78 + ridges * 0.22;
+        }
+        function latLonToDir(latDeg, lonDeg) {
+            const lat = THREE.MathUtils.degToRad(latDeg);
+            const lon = THREE.MathUtils.degToRad(lonDeg);
+            return new THREE.Vector3(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
+        }
+        function dirToLatLon(dir) {
+            const n = dir.clone().normalize();
+            const lat = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(n.y, -1, 1)));
+            const lon = THREE.MathUtils.radToDeg(Math.atan2(n.x, n.z));
+            return { lat, lon };
+        }
+        function classifySite(dir) {
+            const h = samplePlanetHeightJS(dir);
+            const lat = Math.abs(dir.y);
+            const elevNorm = (h - state.oceanLevel) / Math.max(0.15, 1.0 - state.oceanLevel);
+            const elevM = Math.round((h - state.oceanLevel) * 6800 * state.mountainRelief);
+            const localTemp = Math.round((state.lavaMode > 0.5 ? 360 + state.temperature * 400 : -65 + state.temperature * 145) - lat * 42 - Math.max(0, elevNorm) * 28);
+
+            let biomeId = 'forest', biomeName = 'Temperate Emerald Forest';
+            if (state.gasMode > 0.5) { biomeId = 'gas'; biomeName = 'Gas Giant Cloud Deck'; }
+            else if (state.lavaMode > 0.5) { biomeId = 'volcanic'; biomeName = 'Volcanic Basalt Wastes'; }
+            else if (lat > THREE.MathUtils.lerp(0.26, 0.92, state.temperature) || state.temperature < 0.20) {
+                biomeId = 'tundra'; biomeName = 'Frozen Tundra & Crystal';
+            } else if (h <= state.oceanLevel + 0.03) {
+                biomeId = 'coast'; biomeName = 'Coastal Archipelago';
+            } else if (elevNorm > 0.48) {
+                biomeId = 'alpine'; biomeName = 'Alpine Peaks & Highlands';
+            } else if (state.preset === 'alien' || state.exoticness > 0.72) {
+                biomeId = 'jungle'; biomeName = 'Bioluminescent Jungle';
+            } else if (state.oceanLevel < 0.20 || (state.temperature > 0.66 && lat < 0.48)) {
+                biomeId = 'desert'; biomeName = 'Golden Desert & Oasis';
+            } else {
+                biomeId = 'forest'; biomeName = 'Temperate Emerald Forest';
+            }
+            return { h, elevNorm, elevM, localTemp, biomeId, biomeName };
+        }
+
+        const GLSL_NOISE = `
+            float hash31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+            float vnoise(vec3 x) {
+                vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(mix(hash31(i+vec3(0,0,0)),hash31(i+vec3(1,0,0)),f.x),mix(hash31(i+vec3(0,1,0)),hash31(i+vec3(1,1,0)),f.x),f.y),
+                           mix(mix(hash31(i+vec3(0,0,1)),hash31(i+vec3(1,0,1)),f.x),mix(hash31(i+vec3(0,1,1)),hash31(i+vec3(1,1,1)),f.x),f.y),f.z);
+            }
+            float fbm4(vec3 p) {
+                float v = 0.0, a = 0.5; mat3 rot = mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
+                for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = rot * p * 2.03 + vec3(11.3, 4.9, 8.2); a *= 0.5; }
+                return v;
+            }
+            float fbm5(vec3 p) {
+                float v = 0.0, a = 0.5; mat3 rot = mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
+                for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = rot * p * 2.04 + vec3(13.1, 7.7, 5.3); a *= 0.5; }
+                return v;
+            }
+            float ridgedFbm(vec3 p) {
+                float v = 0.0, a = 0.5; mat3 rot = mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
+                for (int i = 0; i < 4; i++) { float n = 1.0 - abs(vnoise(p) * 2.0 - 1.0); v += a * n * n; p = rot * p * 2.12 + vec3(3.1, 9.4, 2.7); a *= 0.5; }
+                return v;
+            }
+        `;
+
+        // ============================================================
+        // 3. PROCEDURAL WEB AUDIO API SOUNDSCAPE
+        // ============================================================
+        let audioCtx = null, windGain = null, droneGain = null, chimeTimer = null;
+        function initAudio() {
+            if (audioCtx) return;
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+            // Soft pink-ish noise wind
+            const bufferSize = audioCtx.sampleRate * 2;
+            const noiseBuf = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = noiseBuf.getChannelData(0);
+            let lastOut = 0;
+            for (let i = 0; i < bufferSize; i++) {
+                const white = Math.random() * 2 - 1;
+                data[i] = (lastOut + 0.02 * white) / 1.02;
+                lastOut = data[i];
+                data[i] *= 2.5;
+            }
+            const noiseSrc = audioCtx.createBufferSource();
+            noiseSrc.buffer = noiseBuf;
+            noiseSrc.loop = true;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 340;
+            windGain = audioCtx.createGain();
+            windGain.gain.value = 0.0;
+            noiseSrc.connect(filter).connect(windGain).connect(audioCtx.destination);
+            noiseSrc.start();
+
+            // Subtle cosmic harmonic drone
+            const osc1 = audioCtx.createOscillator();
+            const osc2 = audioCtx.createOscillator();
+            osc1.type = 'sine'; osc1.frequency.value = 55;
+            osc2.type = 'triangle'; osc2.frequency.value = 82.5;
+            const dFilter = audioCtx.createBiquadFilter();
+            dFilter.type = 'lowpass'; dFilter.frequency.value = 180;
+            droneGain = audioCtx.createGain();
+            droneGain.gain.value = 0.0;
+            osc1.connect(dFilter); osc2.connect(dFilter);
+            dFilter.connect(droneGain).connect(audioCtx.destination);
+            osc1.start(); osc2.start();
+        }
+        function updateAudioMix() {
+            if (!audioCtx || !state.audioEnabled) return;
+            const now = audioCtx.currentTime;
+            if (state.mode === 'orbit') {
+                windGain.gain.setTargetAtTime(0.015, now, 0.4);
+                droneGain.gain.setTargetAtTime(0.045, now, 0.4);
+            } else {
+                windGain.gain.setTargetAtTime(0.085, now, 0.4);
+                droneGain.gain.setTargetAtTime(0.012, now, 0.4);
+            }
+        }
+        function playWhoosh() {
+            if (!audioCtx || !state.audioEnabled) return;
+            const now = audioCtx.currentTime;
+            windGain.gain.cancelScheduledValues(now);
+            windGain.gain.setValueAtTime(windGain.gain.value, now);
+            windGain.gain.linearRampToValueAtTime(0.22, now + 0.35);
+            windGain.gain.exponentialRampToValueAtTime(state.mode === 'surface' ? 0.085 : 0.015, now + 1.3);
+        }
+        function playScanChime() {
+            if (!audioCtx || !state.audioEnabled) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+            g.gain.setValueAtTime(0.08, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.connect(g).connect(audioCtx.destination);
+            osc.start(); osc.stop(now + 0.38);
+        }
+
+        // ============================================================
+        // 4. THREE.JS RENDERER & SHARED COSMOS SKYBOX
+        // ============================================================
+        const container = document.getElementById('canvas-container');
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        container.appendChild(renderer.domElement);
+
+        // Two distinct scenes: Orbit Scene & Surface Scene, both share a Cosmos Group!
+        const orbitScene = new THREE.Scene();
+        const surfaceScene = new THREE.Scene();
+        const cosmosScene = new THREE.Scene();
+        renderer.autoClear = false;
+
+        const orbitCamera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 500);
+        orbitCamera.position.set(0.35, 0.45, 3.35);
+
+        const surfaceCamera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 650);
+        surfaceCamera.position.set(0, 3.2, 0);
+
+        const orbitControls = new OrbitControls(orbitCamera, renderer.domElement);
+        orbitControls.enableDamping = true;
+        orbitControls.dampingFactor = 0.055;
+        orbitControls.enablePan = false;
+        orbitControls.minDistance = 1.38;
+        orbitControls.maxDistance = 10.0;
+
+        // ------------------------------------------------------------
+        // CUSTOMIZABLE COSMOS SKYBOX (Nebulae + Milky Way + Stars + Galaxies)
+        // ------------------------------------------------------------
+        const cosmosUniforms = {
+            uTime: { value: 0 },
+            uSeed: { value: new THREE.Vector3(7.71, 3.14, 5.2) },
+            uNebIntensity: { value: state.nebulaIntensity },
+            uNebScale: { value: state.nebulaScale },
+            uStarBrightness: { value: state.starBrightness },
+            uTwinkle: { value: state.twinkleSpeed },
+            uMwIntensity: { value: state.mwIntensity },
+            uMwTilt: { value: THREE.MathUtils.degToRad(state.mwTilt) },
+            uCol1: { value: new THREE.Color(state.nebColor1) },
+            uCol2: { value: new THREE.Color(state.nebColor2) },
+            uCol3: { value: new THREE.Color(state.nebColor3) },
+            uOpacity: { value: 1.0 }
+        };
+
+        const cosmosDomeMat = new THREE.ShaderMaterial({
+            uniforms: cosmosUniforms,
+            side: THREE.BackSide,
+            depthWrite: false,
+            transparent: false,
+            vertexShader: `
+                varying vec3 vDir;
+                void main() {
+                    vDir = normalize(position);
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `,
+            fragmentShader: `
+                precision highp float;
+                varying vec3 vDir;
+                uniform float uTime;
+                uniform vec3 uSeed;
+                uniform float uNebIntensity;
+                uniform float uNebScale;
+                uniform float uStarBrightness;
+                uniform float uTwinkle;
+                uniform float uMwIntensity;
+                uniform float uMwTilt;
+                uniform vec3 uCol1;
+                uniform vec3 uCol2;
+                uniform vec3 uCol3;
+                uniform float uOpacity;
+                ${GLSL_NOISE}
+
+                void main() {
+                    vec3 d = normalize(vDir);
+                    // Rotate direction by Milky Way tilt
+                    float c = cos(uMwTilt), s = sin(uMwTilt);
+                    vec3 mg = vec3(d.x, d.y * c - d.z * s, d.y * s + d.z * c);
+
+                    // Galactic band density + dark dust rift
+                    float band = exp(-abs(mg.y) * 4.4);
+                    float dustNoise = fbm4(mg * 4.2 + uSeed);
+                    float dustRift = smoothstep(0.42, 0.72, dustNoise) * exp(-abs(mg.y) * 11.0);
+
+                    // Volumetric-style swirling nebulae (domain warped)
+                    vec3 np = d * uNebScale + uSeed;
+                    vec3 warp = vec3(fbm4(np + vec3(1.2, 3.4, 0.5)), fbm4(np + vec3(4.1, 0.8, 2.7)), fbm4(np + vec3(2.3, 1.9, 4.6)));
+                    float n1 = fbm4(np + warp * 1.15);
+                    float n2 = fbm4(np * 1.85 - warp * 0.8 + vec3(7.1, 2.3, 5.4));
+                    float fil = smoothstep(0.45, 0.82, n1 * 0.65 + n2 * 0.45);
+                    float brightCore = pow(smoothstep(0.55, 0.96, n2), 2.2);
+
+                    vec3 col = vec3(0.008, 0.011, 0.022);
+                    // Nebula blending with Galactic band
+                    float nebMask = fil * (0.45 + band * 0.95) * uNebIntensity;
+                    col += mix(uCol1, uCol2, smoothstep(0.25, 0.78, n2)) * nebMask * 0.68;
+                    col += uCol3 * brightCore * (0.35 + band * 0.8) * uNebIntensity * 0.85;
+                    // Milky Way glow
+                    col += mix(vec3(0.55, 0.68, 0.95), vec3(0.95, 0.82, 0.65), band * 0.45) * band * (0.35 + 0.65 * fbm4(mg * 7.5)) * uMwIntensity * 0.42;
+                    // Subtract dark cosmic dust lanes
+                    col *= (1.0 - dustRift * 0.68);
+
+                    // Multi-scale crisp twinkling stars in shader for infinite smooth resolution
+                    float sGrid1 = hash31(floor(d * 210.0));
+                    float sGrid2 = hash31(floor(d * 380.0 + 17.0));
+                    float tw1 = 0.78 + 0.22 * sin(uTime * uTwinkle * (1.5 + sGrid1 * 4.0) + sGrid1 * 62.0);
+                    if (sGrid1 > 0.9965) {
+                        vec3 sp = fract(d * 210.0) - 0.5;
+                        float glow = smoothstep(0.42, 0.0, length(sp));
+                        vec3 starCol = mix(vec3(0.68, 0.82, 1.0), vec3(1.0, 0.82, 0.58), fract(sGrid1 * 73.1));
+                        col += starCol * glow * 1.6 * uStarBrightness * tw1;
+                    }
+                    if (sGrid2 > 0.9972) {
+                        vec3 sp = fract(d * 380.0 + 17.0) - 0.5;
+                        float glow = smoothstep(0.45, 0.0, length(sp));
+                        col += vec3(0.92, 0.95, 1.0) * glow * (0.55 + band * 0.7) * uStarBrightness;
+                    }
+
+                    gl_FragColor = vec4(col * uOpacity, 1.0);
+                }
+            `
+        });
+        const cosmosDome = new THREE.Mesh(new THREE.SphereGeometry(280, 48, 32), cosmosDomeMat);
+        cosmosScene.add(cosmosDome);
+
+        // Spectral Point Starfield (sharp sparkling stars on top of skybox)
+        const starPositions = new Float32Array(3200 * 3);
+        const starColors = new Float32Array(3200 * 3);
+        {
+            const rng = createRNG(9123);
+            const c = new THREE.Color();
+            for (let i = 0; i < 3200; i++) {
+                const theta = rng() * Math.PI * 2;
+                const phi = Math.acos(2 * rng() - 1);
+                const r = 180 + rng() * 60;
+                starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                starPositions[i * 3 + 1] = r * Math.cos(phi);
+                starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+                const t = rng();
+                const b = 0.55 + rng() * 0.45;
+                if (t < 0.20) c.setRGB(0.68 * b, 0.84 * b, 1.0 * b);
+                else if (t < 0.65) c.setRGB(0.96 * b, 0.97 * b, 1.0 * b);
+                else if (t < 0.88) c.setRGB(1.0 * b, 0.88 * b, 0.68 * b);
+                else c.setRGB(1.0 * b, 0.65 * b, 0.50 * b);
+                starColors[i * 3] = c.r; starColors[i * 3 + 1] = c.g; starColors[i * 3 + 2] = c.b;
+            }
+        }
+        const starGeo = new THREE.BufferGeometry();
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+        const starPointsMat = new THREE.PointsMaterial({ size: 0.72, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+        const starPoints = new THREE.Points(starGeo, starPointsMat);
+        cosmosScene.add(starPoints);
+
+        // Procedural Colorful Spiral & Elliptical Galaxies Group
+        const galaxiesGroup = new THREE.Group();
+        cosmosScene.add(galaxiesGroup);
+
+        const galaxyMatTemplate = (arms, colorA, colorB, coreCol, twist, isElliptical) => new THREE.ShaderMaterial({
+            uniforms: {
+                uArms: { value: arms },
+                uTwist: { value: twist },
+                uColA: { value: new THREE.Color(colorA) },
+                uColB: { value: new THREE.Color(colorB) },
+                uCore: { value: new THREE.Color(coreCol) },
+                uEllip: { value: isElliptical ? 1.0 : 0.0 },
+                uGlow: { value: state.galaxyScale }
+            },
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            vertexShader: `
+                varying vec2 vUv;
+                void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+            `,
+            fragmentShader: `
+                precision highp float;
+                varying vec2 vUv;
+                uniform float uArms, uTwist, uEllip, uGlow;
+                uniform vec3 uColA, uColB, uCore;
+                void main() {
+                    float r = length(vUv);
+                    if (r > 1.0) discard;
+                    float ang = atan(vUv.y, vUv.x);
+                    float core = exp(-r * 6.5) * 1.6;
+                    float halo = exp(-r * 2.8) * 0.45;
+                    float spiral = pow(0.5 + 0.5 * cos(ang * uArms + log(r + 0.05) * uTwist), 2.2);
+                    float disk = smoothstep(1.0, 0.08, r);
+                    float armMask = mix(spiral * disk * 0.92, disk * 0.65, uEllip);
+                    vec3 col = mix(uColA, uColB, smoothstep(0.05, 0.82, r)) * armMask + uCore * (core + halo * 0.6);
+                    float alpha = clamp((armMask * 0.8 + core + halo * 0.4) * smoothstep(1.0, 0.2, r) * 0.95, 0.0, 1.0);
+                    gl_FragColor = vec4(col * clamp(uGlow, 0.35, 1.8), alpha);
+                }
+            `
+        });
+
+        const GALAXY_PALETTES = [
+            ['#60a5fa', '#c084fc', '#fff7ed'],
+            ['#22d3ee', '#f472b6', '#fef3c7'],
+            ['#34d399', '#818cf8', '#f0fdf4'],
+            ['#fbbf24', '#fb7185', '#ffffff'],
+            ['#38bdf8', '#f59e0b', '#e0f2fe']
+        ];
+
+        function rebuildGalaxies() {
+            while (galaxiesGroup.children.length) {
+                const m = galaxiesGroup.children[0];
+                m.geometry.dispose(); m.material.dispose();
+                galaxiesGroup.remove(m);
+            }
+            const rng = createRNG(state.cosmosSeed + 511);
+            for (let i = 0; i < state.galaxyCount; i++) {
+                const theta = rng() * Math.PI * 2;
+                const phi = Math.acos(2 * rng() - 1);
+                const r = 155 + rng() * 55;
+                const pos = new THREE.Vector3(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+                const pal = GALAXY_PALETTES[Math.floor(rng() * GALAXY_PALETTES.length)];
+                const isEllip = rng() < 0.28;
+                const arms = Math.floor(2 + rng() * 3);
+                const twist = (rng() < 0.5 ? 1 : -1) * (4.2 + rng() * 5.0);
+                const sz = (12 + rng() * 24) * state.galaxyScale;
+                const geo = new THREE.PlaneGeometry(sz, sz * (isEllip ? 0.65 + rng() * 0.25 : 0.42 + rng() * 0.45));
+                const mat = galaxyMatTemplate(arms, pal[0], pal[1], pal[2], twist, isEllip);
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.copy(pos);
+                mesh.lookAt(0, 0, 0);
+                mesh.rotation.z = rng() * Math.PI * 2;
+                galaxiesGroup.add(mesh);
+            }
+        }
+        rebuildGalaxies();
+
+        // ============================================================
+        // 5. ORBIT SCENE: PLANET, CLOUDS, ATMOSPHERE, AURORA, RINGS, MOONS
+        // ============================================================
+        const sunDir = new THREE.Vector3(1, 0.25, 0.8).normalize();
+
+        function createSunCoronaTexture() {
+            const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(128, 128, 2, 128, 128, 128);
+            g.addColorStop(0.0, 'rgba(255, 252, 240, 1.0)');
+            g.addColorStop(0.08, 'rgba(255, 228, 168, 0.95)');
+            g.addColorStop(0.24, 'rgba(255, 174, 88, 0.42)');
+            g.addColorStop(0.55, 'rgba(130, 165, 255, 0.08)');
+            g.addColorStop(1.0, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+            return new THREE.CanvasTexture(c);
+        }
+        const sunCoronaTex = createSunCoronaTexture();
+        const orbitSunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunCoronaTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        orbitSunSprite.scale.set(16, 16, 1);
+        orbitScene.add(orbitSunSprite);
+
+        const planetTiltGroup = new THREE.Group();
+        orbitScene.add(planetTiltGroup);
+        const planetSpinGroup = new THREE.Group();
+        planetTiltGroup.add(planetSpinGroup);
+
+        const planetUniforms = {
+            uTime: { value: 0 },
+            uSunDir: { value: sunDir.clone() },
+            uSeed: { value: new THREE.Vector3(...getSeedVec3(state.seed)) },
+            uOceanLevel: { value: state.oceanLevel },
+            uScale: { value: state.continentScale },
+            uRelief: { value: state.mountainRelief },
+            uTemp: { value: state.temperature },
+            uCities: { value: state.cityLights },
+            uOceanColor: { value: new THREE.Color(state.oceanColor) },
+            uLandColor: { value: new THREE.Color(state.landColor) },
+            uAtmoColor: { value: new THREE.Color(state.atmoColor) },
+            uAtmoDensity: { value: state.atmoDensity },
+            uSunsetWarmth: { value: state.sunsetWarmth },
+            uCloudCoverage: { value: state.cloudCoverage },
+            uCloudWind: { value: state.cloudWind },
+            uLavaMode: { value: state.lavaMode },
+            uGasMode: { value: state.gasMode }
+        };
+
+        const planetMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(PLANET_RADIUS, 128, 64),
+            new THREE.ShaderMaterial({
+                uniforms: planetUniforms,
+                vertexShader: `
+                    varying vec3 vObjPos, vWorldNormal, vWorldPos;
+                    void main() {
+                        vObjPos = normalize(position);
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorldPos = wp.xyz;
+                        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+                        gl_Position = projectionMatrix * viewMatrix * wp;
+                    }
+                `,
+                fragmentShader: `
+                    precision highp float;
+                    varying vec3 vObjPos, vWorldNormal, vWorldPos;
+                    uniform float uTime, uOceanLevel, uScale, uRelief, uTemp, uCities, uAtmoDensity, uSunsetWarmth, uCloudCoverage, uCloudWind, uLavaMode, uGasMode;
+                    uniform vec3 uSunDir, uSeed, uOceanColor, uLandColor, uAtmoColor;
+                    ${GLSL_NOISE}
+                    float terrainHeight(vec3 p) {
+                        vec3 q = p * uScale + uSeed;
+                        vec3 warp = vec3(fbm4(q + vec3(0.0,1.7,2.3)), fbm4(q + vec3(5.2,1.3,0.8)), fbm4(q + vec3(2.9,4.1,3.7)));
+                        return fbm5(q + 0.55 * warp) * 0.78 + ridgedFbm(q * 2.15 + 0.35 * warp) * 0.22;
+                    }
+                    void main() {
+                        vec3 N = normalize(vWorldNormal);
+                        vec3 V = normalize(cameraPosition - vWorldPos);
+                        vec3 L = normalize(uSunDir);
+                        float lat = abs(vObjPos.y);
+                        if (uGasMode > 0.5) {
+                            vec3 gp = vObjPos * vec3(1.4, 5.2, 1.4) + uSeed * 0.5;
+                            float ws = uTime * 0.04 * uCloudWind;
+                            float w1 = fbm4(vec3(gp.x + ws, gp.y, gp.z) * 1.4);
+                            float w2 = fbm4(vec3(gp.x + ws, gp.y, gp.z) * 2.8 + vec3(w1 * 1.6, w1 * 0.7, -w1));
+                            float bc = vObjPos.y * 14.0 + w2 * 2.8 + sin(vObjPos.x * 3.0 + ws) * 0.4;
+                            vec3 col = mix(uOceanColor * 0.65, uLandColor, 0.5 + 0.5 * sin(bc));
+                            col = mix(col, mix(uLandColor, vec3(0.98,0.94,0.86), 0.55), (0.5 + 0.5 * sin(bc * 2.6 + w1 * 3.0)) * 0.45);
+                            float ndotl = dot(N, L);
+                            float diff = smoothstep(-0.18, 0.9, ndotl);
+                            float fres = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+                            gl_FragColor = vec4(col * (0.04 + diff * 1.15) + uAtmoColor * fres * uAtmoDensity * smoothstep(-0.25, 0.45, ndotl) * 0.85, 1.0);
+                            return;
+                        }
+                        float h = terrainHeight(vObjPos);
+                        float sea = uOceanLevel;
+                        float elev = (h - sea) / max(0.15, 1.0 - sea);
+                        float eps = 0.008;
+                        vec3 grad = vec3(terrainHeight(normalize(vObjPos+vec3(eps,0,0)))-h, terrainHeight(normalize(vObjPos+vec3(0,eps,0)))-h, terrainHeight(normalize(vObjPos+vec3(0,0,eps)))-h) / eps;
+                        vec3 bumpedN = normalize(N - (grad - N * dot(grad, N)) * ((h > sea) ? 0.09 * uRelief : 0.0) * 0.35);
+                        float diff = max(dot(bumpedN, L), 0.0);
+                        float baseNdotL = dot(N, L);
+                        float iceNoise = fbm4(vObjPos * 5.0 + uSeed) * 0.16;
+                        float iceMask = smoothstep(mix(0.22, 1.08, uTemp) - 0.14, mix(0.22, 1.08, uTemp) + 0.04, lat + iceNoise);
+                        vec3 albedo; float specMask = 0.0; vec3 emission = vec3(0.0);
+                        if (h <= sea) {
+                            float depth = clamp((sea - h) / max(0.05, sea), 0.0, 1.0);
+                            if (uLavaMode > 0.5) {
+                                float crust = smoothstep(0.32, 0.72, fbm4(vObjPos * 12.0 + uTime * 0.04 + uSeed));
+                                vec3 molten = mix(vec3(1.0, 0.92, 0.35), vec3(1.0, 0.28, 0.04), depth * 0.7);
+                                albedo = mix(molten, vec3(0.12, 0.06, 0.05), crust * 0.85);
+                                emission = molten * (1.0 - crust * 0.88) * 1.45;
+                            } else {
+                                albedo = mix(mix(uOceanColor * 1.65, vec3(0.08,0.68,0.72), 0.45), uOceanColor * 0.28, pow(depth, 0.55));
+                                albedo = mix(albedo, vec3(0.84, 0.92, 0.97), iceMask * 0.92);
+                                specMask = 1.0 - iceMask * 0.7;
+                            }
+                        } else {
+                            float beach = 1.0 - smoothstep(0.0, 0.045, elev);
+                            float desert = clamp(smoothstep(0.55, 0.0, abs(lat - 0.22)) * smoothstep(0.25, 0.85, uTemp) + (fbm4(vObjPos * 4.5 + uSeed) - 0.48) * 0.7, 0.0, 1.0);
+                            albedo = mix(uLandColor, mix(vec3(0.78,0.58,0.36), uLandColor, 0.15), desert * (1.0 - elev * 0.8));
+                            albedo = mix(albedo, mix(vec3(0.36,0.33,0.31), uLandColor * 0.5, 0.2), smoothstep(0.28, 0.68, elev));
+                            albedo = mix(albedo, mix(vec3(0.76,0.68,0.50), uLandColor, 0.22), beach * 0.8);
+                            if (uLavaMode > 0.5) {
+                                float fissure = 1.0 - smoothstep(0.0, 0.055, abs(ridgedFbm(vObjPos * 9.0 + uSeed) - 0.75));
+                                emission = vec3(1.0, 0.32, 0.04) * fissure * (1.0 - elev * 0.6) * 1.15;
+                            } else {
+                                albedo = mix(albedo, vec3(0.92,0.95,0.98), max(iceMask, smoothstep(mix(0.45,0.98,uTemp), mix(0.68,1.15,uTemp), elev + iceNoise * 0.4)) * 0.95);
+                            }
+                        }
+                        if (uCloudCoverage > 0.02) {
+                            float cn = fbm4(vObjPos * 3.1 + vec3(uTime * 0.018 * uCloudWind, 0.0, -uTime * 0.01 * uCloudWind) + uSeed * 0.3);
+                            albedo *= (1.0 - smoothstep(1.0 - uCloudCoverage - 0.12, 1.0 - uCloudCoverage + 0.18, cn) * 0.26 * max(baseNdotL, 0.0));
+                        }
+                        float spec = pow(max(dot(N, normalize(L + V)), 0.0), 72.0) * specMask * smoothstep(0.0, 0.25, baseNdotL);
+                        float nightMask = smoothstep(0.12, -0.18, baseNdotL);
+                        if (uCities > 0.01 && h > sea && h < sea + 0.24 && iceMask < 0.35 && uLavaMode < 0.5) {
+                            float lights = smoothstep(0.50, 0.78, fbm4(vObjPos * 16.0 + uSeed * 1.4)) * smoothstep(0.62, 0.94, vnoise(vObjPos * 95.0)) * (0.45 + (1.0 - smoothstep(0.0, 0.16, elev)) * 0.85) * uCities * nightMask;
+                            emission += vec3(1.0, 0.76, 0.34) * lights * 1.65;
+                        }
+                        float twilight = smoothstep(-0.22, 0.06, baseNdotL) * (1.0 - smoothstep(0.06, 0.28, baseNdotL));
+                        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+                        vec3 col = albedo * (vec3(0.015, 0.02, 0.035) + diff * 1.18) + vec3(1.0, 0.94, 0.84) * spec * 0.85 + emission;
+                        col += uAtmoColor * fres * uAtmoDensity * smoothstep(-0.22, 0.45, baseNdotL) * 0.95;
+                        col += vec3(1.0, 0.42, 0.16) * twilight * fres * uAtmoDensity * 0.7 * uSunsetWarmth;
+                        gl_FragColor = vec4(col, 1.0);
+                    }
+                `
+            })
+        );
+        planetSpinGroup.add(planetMesh);
+
+        // Clouds Layer
+        const cloudMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(PLANET_RADIUS * 1.018, 96, 48),
+            new THREE.ShaderMaterial({
+                uniforms: planetUniforms,
+                transparent: true,
+                depthWrite: false,
+                vertexShader: `varying vec3 vObjPos, vWorldNormal; void main() { vObjPos = normalize(position); vWorldNormal = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `
+                    precision highp float; varying vec3 vObjPos, vWorldNormal;
+                    uniform float uTime, uCloudCoverage, uCloudWind, uGasMode, uLavaMode, uSunsetWarmth; uniform vec3 uSunDir, uSeed;
+                    ${GLSL_NOISE}
+                    void main() {
+                        if (uCloudCoverage < 0.01) discard;
+                        float drift = uTime * 0.022 * uCloudWind;
+                        vec3 p = vObjPos * (uGasMode > 0.5 ? 2.4 : 3.1) + vec3(drift, 0.0, -drift * 0.6) + uSeed * 0.3;
+                        float n = fbm4(p + 0.85 * vec3(fbm4(p + vec3(0,2.1,0.7)), fbm4(p + vec3(3.4,0.2,1.9)), fbm4(p + vec3(1.1,4.3,2.8))));
+                        float alpha = smoothstep(1.0 - uCloudCoverage - 0.14, 1.0 - uCloudCoverage + 0.22, n);
+                        if (alpha < 0.01) discard;
+                        float ndotl = dot(normalize(vWorldNormal), normalize(uSunDir));
+                        vec3 col = (uLavaMode > 0.5 ? vec3(0.45,0.32,0.28) : vec3(0.96,0.98,1.0)) * (0.04 + smoothstep(-0.22, 0.45, ndotl) * 1.05);
+                        col = mix(col, vec3(1.0, 0.52, 0.26), smoothstep(-0.20, 0.04, ndotl) * (1.0 - smoothstep(0.04, 0.26, ndotl)) * 0.62 * uSunsetWarmth);
+                        gl_FragColor = vec4(col, alpha * (uGasMode > 0.5 ? 0.35 : 0.82));
+                    }
+                `
+            })
+        );
+        planetSpinGroup.add(cloudMesh);
+
+        // Outer Atmospheric Halo
+        const atmoMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(PLANET_RADIUS * 1.15, 64, 32),
+            new THREE.ShaderMaterial({
+                uniforms: { uSunDir: planetUniforms.uSunDir, uAtmoColor: planetUniforms.uAtmoColor, uAtmoDensity: planetUniforms.uAtmoDensity },
+                side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+                vertexShader: `varying vec3 vN, vWP; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+                fragmentShader: `
+                    precision highp float; varying vec3 vN, vWP; uniform vec3 uSunDir, uAtmoColor; uniform float uAtmoDensity;
+                    void main() {
+                        vec3 V = normalize(cameraPosition - vWP); vec3 N = normalize(vN);
+                        float i = pow(clamp(0.62 - dot(-N, V), 0.0, 1.0), 3.6);
+                        float s = smoothstep(-0.35, 0.55, dot(-N, normalize(uSunDir)));
+                        gl_FragColor = vec4(uAtmoColor * i * uAtmoDensity * (0.28 + s * 0.95), clamp(i * uAtmoDensity, 0.0, 1.0));
+                    }
+                `
+            })
+        );
+        planetTiltGroup.add(atmoMesh);
+
+        // Polar Aurora Ribbons (Orbital)
+        const auroraMat = new THREE.ShaderMaterial({
+            uniforms: { uTime: planetUniforms.uTime, uCol: { value: new THREE.Color('#2dd4bf') } },
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+            vertexShader: `varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `
+                precision highp float; varying vec3 vP; uniform float uTime; uniform vec3 uCol;
+                void main() {
+                    float lat = abs(normalize(vP).y);
+                    float band = smoothstep(0.76, 0.87, lat) * (1.0 - smoothstep(0.91, 0.98, lat));
+                    float ang = atan(vP.z, vP.x);
+                    float wave = 0.5 + 0.5 * sin(ang * 9.0 + uTime * 1.1 + sin(ang * 3.0 - uTime * 0.6) * 2.5);
+                    float a = band * pow(wave, 2.0) * 0.72;
+                    if (a < 0.01) discard;
+                    vec3 c = mix(uCol, vec3(0.62, 0.28, 0.98), smoothstep(0.84, 0.93, lat));
+                    gl_FragColor = vec4(c * 1.4, a);
+                }
+            `
+        });
+        const orbitAurora = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS * 1.055, 64, 32), auroraMat);
+        planetTiltGroup.add(orbitAurora);
+
+        // Rings with planet shadow
+        const ringMat = new THREE.ShaderMaterial({
+            uniforms: { uSunDir: planetUniforms.uSunDir, uColor: planetUniforms.uAtmoColor, uOpacity: { value: state.ringOpacity } },
+            side: THREE.DoubleSide, transparent: true, depthWrite: false,
+            vertexShader: `varying vec3 vLP, vWP; void main() { vLP = position; vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+            fragmentShader: `
+                precision highp float; varying vec3 vLP, vWP; uniform vec3 uSunDir, uColor; uniform float uOpacity;
+                void main() {
+                    float t = (length(vLP) - 1.38) / (2.38 - 1.38);
+                    float b1 = 0.55 + 0.45 * sin(t * 78.0); float b2 = 0.65 + 0.35 * sin(t * 190.0 + 1.2);
+                    float cas = 1.0 - smoothstep(0.015, 0.04, abs(t - 0.62)) * 0.88;
+                    float edge = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.9, 1.0, t));
+                    vec3 L = normalize(uSunDir); float proj = dot(vWP, L);
+                    float sh = (proj < 0.0) ? smoothstep(0.95, 1.06, length(vWP - L * proj)) : 1.0;
+                    gl_FragColor = vec4(mix(vec3(0.84, 0.78, 0.68), uColor, 0.25) * (0.55 + 0.45 * b1) * (0.22 + 0.88 * sh), edge * cas * (0.38 + 0.62 * b1 * b2) * uOpacity);
+                }
+            `
+        });
+        const ringMesh = new THREE.Mesh(new THREE.RingGeometry(1.38, 2.38, 128, 1), ringMat);
+        ringMesh.rotation.x = Math.PI / 2;
+        planetTiltGroup.add(ringMesh);
+
+        // Orbiting Cratered Moons
+        function createMoon(radius, dist, speed, phase, tint) {
+            const pivot = new THREE.Group();
+            const mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(radius, 48, 24),
+                new THREE.ShaderMaterial({
+                    uniforms: { uSunDir: planetUniforms.uSunDir, uTint: { value: new THREE.Color(tint) }, uSeed: { value: new THREE.Vector3(phase * 3.1, phase * 1.7, 2.4) } },
+                    vertexShader: `varying vec3 vP, vN; void main() { vP = normalize(position); vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                    fragmentShader: `precision highp float; varying vec3 vP, vN; uniform vec3 uSunDir, uTint, uSeed; ${GLSL_NOISE} void main() { float b = fbm4(vP * 4.5 + uSeed); float c = smoothstep(0.58, 0.72, vnoise(vP * 14.0 + uSeed)); float d = max(dot(normalize(vN), normalize(uSunDir)), 0.0); gl_FragColor = vec4(uTint * (0.62 + 0.45 * b) * (1.0 - c * 0.25) * (0.04 + d * 1.15), 1.0); }`
+                })
+            );
+            mesh.position.set(dist, 0, 0); pivot.add(mesh);
+            pivot.rotation.y = phase; pivot.rotation.z = (phase % 2 === 0) ? 0.14 : -0.18;
+            orbitScene.add(pivot);
+            return { pivot, mesh, speed };
+        }
+        const moons = [createMoon(0.16, 2.35, 0.13, 0.9, '#b8bcc4'), createMoon(0.10, 3.05, 0.08, 3.6, '#c7b8a8')];
+
+        // Hover Reticle & Saved Landing Beacon Pin
+        const reticleMesh = new THREE.Mesh(
+            new THREE.RingGeometry(0.032, 0.045, 32),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
+        );
+        reticleMesh.visible = false;
+        planetSpinGroup.add(reticleMesh);
+
+        const beaconPin = new THREE.Group();
+        const pinDot = new THREE.Mesh(new THREE.SphereGeometry(0.016, 16, 16), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+        const pinRing = new THREE.Mesh(new THREE.RingGeometry(0.022, 0.032, 24), new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+        beaconPin.add(pinDot, pinRing);
+        beaconPin.visible = false;
+        planetSpinGroup.add(beaconPin);
+
+        // ============================================================
+        // 6. SURFACE SCENE: TERRAIN, SKY, WATER, PLANTS, ANIMALS, SCANNER
+        // ============================================================
+        const surfaceWorldGroup = new THREE.Group();
+        surfaceScene.add(surfaceWorldGroup);
+
+        const surfAmbLight = new THREE.HemisphereLight(0x88bbff, 0x223322, 0.85);
+        surfaceScene.add(surfAmbLight);
+        const surfSunLight = new THREE.DirectionalLight(0xfff4de, 2.2);
+        surfaceScene.add(surfSunLight);
+        const surfFog = new THREE.FogExp2(0x4b79a1, 0.0052);
+        surfaceScene.fog = surfFog;
+
+        // Atmospheric Sky Dome (blends transparently to reveal Cosmos Skybox behind it!)
+        const skyUniforms = {
+            uSunDir: { value: new THREE.Vector3(0, 1, -0.5).normalize() },
+            uAtmoColor: { value: new THREE.Color(state.atmoColor) },
+            uAtmoDensity: { value: state.atmoDensity },
+            uSunsetWarmth: { value: state.sunsetWarmth }
+        };
+        const surfaceSkyDome = new THREE.Mesh(
+            new THREE.SphereGeometry(240, 40, 24),
+            new THREE.ShaderMaterial({
+                uniforms: skyUniforms,
+                side: THREE.BackSide,
+                transparent: true,
+                depthWrite: false,
+                vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `
+                    precision highp float; varying vec3 vDir;
+                    uniform vec3 uSunDir, uAtmoColor; uniform float uAtmoDensity, uSunsetWarmth;
+                    void main() {
+                        vec3 d = normalize(vDir);
+                        float h = clamp(d.y, 0.0, 1.0);
+                        float sunElev = clamp(uSunDir.y, -0.5, 1.0);
+                        float dayFactor = smoothstep(-0.18, 0.35, sunElev);
+                        float sunsetFactor = smoothstep(-0.22, 0.05, sunElev) * (1.0 - smoothstep(0.08, 0.42, sunElev));
+                        float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+
+                        vec3 zenithDay = uAtmoColor * 0.65;
+                        vec3 horizonDay = mix(uAtmoColor * 1.15, vec3(0.95, 0.92, 0.88), 0.35);
+                        vec3 sunsetCol = mix(vec3(0.95, 0.38, 0.16), vec3(1.0, 0.72, 0.32), pow(sunDot, 2.0));
+                        vec3 skyCol = mix(horizonDay, zenithDay, pow(h, 0.52)) * dayFactor;
+                        skyCol += sunsetCol * sunsetFactor * (0.45 + 0.55 * (1.0 - h)) * (0.5 + 0.5 * pow(sunDot, 2.0)) * uSunsetWarmth;
+                        skyCol += vec3(1.0, 0.95, 0.82) * pow(sunDot, 120.0) * (dayFactor + sunsetFactor * 0.7) * 1.4;
+
+                        // Opacity drops dramatically at night so the customized Cosmos galaxies/nebulae shine!
+                        float baseAlpha = mix(0.08, 0.88, dayFactor) * clamp(uAtmoDensity, 0.15, 1.25);
+                        float alpha = mix(baseAlpha, baseAlpha * 0.38, pow(h, 0.65));
+                        alpha = clamp(alpha + sunsetFactor * 0.35 * (1.0 - h) + pow(sunDot, 64.0) * 0.6, 0.0, 0.96);
+                        gl_FragColor = vec4(skyCol, alpha);
+                    }
+                `
+            })
+        );
+        surfaceScene.add(surfaceSkyDome);
+
+        // Surface Sun, Rings, Moon & Aurora
+        const surfSunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunCoronaTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        surfSunSprite.scale.set(42, 42, 1);
+        surfaceScene.add(surfSunSprite);
+
+        const surfRingArc = new THREE.Mesh(
+            new THREE.RingGeometry(165, 225, 96, 1),
+            new THREE.MeshBasicMaterial({ color: 0xffe8c2, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false })
+        );
+        surfRingArc.position.set(0, -45, -15);
+        surfRingArc.rotation.set(Math.PI * 0.36, 0.2, 0.38);
+        surfaceScene.add(surfRingArc);
+
+        const surfMoon = new THREE.Mesh(
+            new THREE.SphereGeometry(14, 32, 16),
+            new THREE.MeshStandardMaterial({ color: 0xd0d4dc, roughness: 0.95, metalness: 0.05 })
+        );
+        surfMoon.position.set(-75, 92, -135);
+        surfaceScene.add(surfMoon);
+
+        const surfAurora = new THREE.Mesh(
+            new THREE.CylinderGeometry(180, 180, 70, 48, 1, true, 0, Math.PI * 1.4),
+            new THREE.ShaderMaterial({
+                uniforms: { uTime: planetUniforms.uTime, uCol: { value: new THREE.Color('#2dd4bf') }, uVis: { value: 0.6 } },
+                transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+                vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+                fragmentShader: `
+                    precision highp float; varying vec2 vUv; uniform float uTime, uVis; uniform vec3 uCol;
+                    void main() {
+                        float w1 = 0.5 + 0.5 * sin(vUv.x * 16.0 + uTime * 0.55 + sin(vUv.x * 5.0 - uTime * 0.3) * 2.0);
+                        float curtain = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.42, vUv.y);
+                        float a = curtain * pow(w1, 1.8) * 0.55 * uVis;
+                        gl_FragColor = vec4(mix(uCol, vec3(0.68, 0.28, 1.0), vUv.y) * 1.5, a);
+                    }
+                `
+            })
+        );
+        surfAurora.position.set(0, 78, -20);
+        surfAurora.rotation.y = Math.PI * 0.8;
+        surfaceScene.add(surfAurora);
+
+        // Dynamic Surface Data Containers
+        let surfaceTerrainMesh = null;
+        let surfaceWaterMesh = null;
+        let currentSite = null;
+        let currentFloraData = []; // { mesh, species, matrices }
+        let currentCreatures = []; // articulated land animals
+        let currentFlyers = [];    // birds / gliders / sky-jellies
+        let currentSwimmers = [];  // aquatic fish
+        let fireflyPoints = null;
+        let scanRingMesh = null;
+
+        // Interactive Raycast Targets for Scanner
+        const scannableMeshes = [];
+
+        function clearSurfaceWorld() {
+            while (surfaceWorldGroup.children.length) {
+                const obj = surfaceWorldGroup.children[0];
+                obj.traverse(ch => {
+                    if (ch.geometry) ch.geometry.dispose();
+                    if (ch.material) {
+                        if (Array.isArray(ch.material)) ch.material.forEach(m => m.dispose());
+                        else ch.material.dispose();
+                    }
+                });
+                surfaceWorldGroup.remove(obj);
+            }
+            surfaceTerrainMesh = null;
+            surfaceWaterMesh = null;
+            currentFloraData = [];
+            currentCreatures = [];
+            currentFlyers = [];
+            currentSwimmers = [];
+            fireflyPoints = null;
+            scannableMeshes.length = 0;
+        }
+
+        // Surface Terrain Height Sampler (deterministic per landing site)
+        function sampleLocalHeight(x, z, biomeId, seed) {
+            const dist = Math.hypot(x, z);
+            const s = seed * 0.01;
+            const n1 = fbm4JS(x * 0.018 + s, z * 0.018 + s * 0.7, 1.2);
+            const n2 = ridgedJS(x * 0.014 - s * 0.4, z * 0.014 + s * 0.9, 2.7);
+            const bowl = Math.pow(Math.max(0, dist - 28) / 130, 2.0) * (biomeId === 'coast' ? 4.0 : 28.0);
+            if (biomeId === 'gas') return -40; // open sky deck
+            if (biomeId === 'coast') {
+                const island = Math.max(0, 1.0 - dist / 46.0);
+                return -2.2 + island * (5.2 + n1 * 4.5) + n1 * 1.4 - 0.8 + bowl * 0.2;
+            }
+            if (biomeId === 'desert') return (n1 * 7.5 + n2 * 4.2 - 1.5) + bowl * 0.6;
+            if (biomeId === 'alpine') return (n1 * 9.0 + n2 * 14.5 * state.mountainRelief - 2.0) + bowl * 0.9;
+            if (biomeId === 'volcanic') return (n1 * 6.5 + n2 * 11.5 - 2.5) + bowl * 0.75;
+            return (n1 * 6.2 + n2 * 4.0 - 1.8) + bowl * 0.65;
+        }
+
+        const BIOME_PALETTES = {
+            forest:   { ground: 0x3b6e3c, groundHigh: 0x5c6f52, water: 0x0e6ba8, trunk: 0x4f3622, leaf: 0x2d7a42, leafAlt: 0x56a352, bio: 0x38f2b2 },
+            jungle:   { ground: 0x2a4f4c, groundHigh: 0x4f3d63, water: 0x0d7c86, trunk: 0x3e2a4a, leaf: 0x7c3aed, leafAlt: 0x06b6d4, bio: 0x22d3ee },
+            alpine:   { ground: 0x4a6b53, groundHigh: 0xdbeafe, water: 0x1d5f8a, trunk: 0x473529, leaf: 0x1f563e, leafAlt: 0x377858, bio: 0x93c5fd },
+            desert:   { ground: 0xc28a4f, groundHigh: 0x9e6232, water: 0x0f8a96, trunk: 0x6b4e2e, leaf: 0x4f8a4c, leafAlt: 0x7ea346, bio: 0xfbbf24 },
+            tundra:   { ground: 0xc9dff0, groundHigh: 0xeef6fc, water: 0x1e4e73, trunk: 0x4b5563, leaf: 0x67e8f9, leafAlt: 0x93c5fd, bio: 0x67e8f9 },
+            volcanic: { ground: 0x2b2120, groundHigh: 0x1a1515, water: 0xff4500, trunk: 0x1f1918, leaf: 0xf97316, leafAlt: 0xef4444, bio: 0xfb923c },
+            coast:    { ground: 0xc9b37e, groundHigh: 0x3c8a56, water: 0x0582ca, trunk: 0x6e4f2f, leaf: 0x2da35b, leafAlt: 0x66c473, bio: 0x34d399 },
+            gas:      { ground: 0x334155, groundHigh: 0x475569, water: 0xd99b66, trunk: 0x475569, leaf: 0xfbbf24, leafAlt: 0xf472b6, bio: 0xfde047 }
+        };
+
+        // Procedural Species Name Generator
+        const SYL_A = ['Aether', 'Lumi', 'Velo', 'Sol', 'Cryo', 'Sylva', 'Pyro', 'Kora', 'Zeph', 'Astra', 'Nebu', 'Tera'];
+        const SYL_B = ['ris', 'na', 'phora', 'vex', 'dalis', 'mora', 'lith', 'sara', 'glis', 'tora', 'flora', 'nyx'];
+        const FLORA_NOUNS = ['Willow', 'Conifer', 'Spire', 'Canopy', 'Fern', 'Frond', 'Mycelium', 'Crystal', 'Palm', 'Bloom'];
+        const FAUNA_NOUNS = ['Strider', 'Grazer', 'Glidewing', 'Manta', 'Stag', 'Wisp', 'Walker', 'Drifter', 'Dart'];
+        function makeSpecies(rng, category, biomeName, diet, heightM, massKg, note) {
+            const a = SYL_A[Math.floor(rng() * SYL_A.length)];
+            const b = SYL_B[Math.floor(rng() * SYL_B.length)];
+            const nouns = category === 'Flora' ? FLORA_NOUNS : FAUNA_NOUNS;
+            const noun = nouns[Math.floor(rng() * nouns.length)];
+            return {
+                name: `${a} ${noun}`,
+                sci: `${a}${b.slice(0, 3).toLowerCase()} ${b.toLowerCase()}is`,
+                category,
+                biome: biomeName,
+                diet,
+                height: `${heightM.toFixed(1)} m`,
+                mass: massKg >= 1000 ? `${(massKg / 1000).toFixed(1)} t` : `${Math.round(massKg)} kg`,
+                note
+            };
+        }
+
+        function buildSurfaceWorld() {
+            clearSurfaceWorld();
+            const dir = latLonToDir(state.landingLat, state.landingLon);
+            const site = classifySite(dir);
+            currentSite = site;
+            const pal = BIOME_PALETTES[site.biomeId] || BIOME_PALETTES.forest;
+            const rng = createRNG(state.seed * 31 + Math.round(state.landingLat * 17 + 1000) * 13 + Math.round(state.landingLon * 19 + 2000) + state.ecoSeed);
+
+            // Sync sky & rings
+            skyUniforms.uAtmoColor.value.set(state.atmoColor);
+            skyUniforms.uAtmoDensity.value = state.atmoDensity;
+            skyUniforms.uSunsetWarmth.value = state.sunsetWarmth;
+            surfRingArc.visible = state.showRings;
+            surfRingArc.rotation.z = THREE.MathUtils.degToRad(state.ringTilt + state.landingLat * 0.45);
+            surfMoon.visible = state.moonsCount >= 1;
+            surfAurora.visible = state.auroraEnabled;
+            surfAurora.material.uniforms.uCol.value.set(pal.bio);
+
+            const hasWater = (site.biomeId === 'coast' || site.biomeId === 'volcanic' || (site.biomeId !== 'gas' && state.oceanLevel > 0.32 && site.biomeId !== 'desert'));
+            const waterLevel = site.biomeId === 'coast' ? 0.0 : -0.65;
+
+            if (site.biomeId === 'gas') {
+                // Floating Glass Observation Skiff Platform among Gas Giant clouds!
+                const deck = new THREE.Mesh(
+                    new THREE.CylinderGeometry(12, 10, 0.8, 32),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.25 })
+                );
+                deck.position.y = -0.4;
+                surfaceWorldGroup.add(deck);
+                const rail = new THREE.Mesh(
+                    new THREE.TorusGeometry(11.6, 0.14, 12, 48),
+                    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })
+                );
+                rail.rotation.x = Math.PI / 2; rail.position.y = 0.8;
+                surfaceWorldGroup.add(rail);
+                const cloudFloor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(460, 460, 1, 1),
+                    new THREE.MeshStandardMaterial({ color: new THREE.Color(state.landColor), roughness: 0.95, metalness: 0.0 })
+                );
+                cloudFloor.rotation.x = -Math.PI / 2; cloudFloor.position.y = -18;
+                surfaceWorldGroup.add(cloudFloor);
+                surfaceCamera.position.set(0, 2.8, 6);
+            } else {
+                // 160x160 Detailed Local Terrain Mesh
+                const size = 280, segs = 128;
+                const tGeo = new THREE.PlaneGeometry(size, size, segs, segs);
+                tGeo.rotateX(-Math.PI / 2);
+                const pos = tGeo.attributes.position;
+                const colors = new Float32Array(pos.count * 3);
+                const cLow = new THREE.Color(pal.ground);
+                const cHigh = new THREE.Color(pal.groundHigh);
+                const cRock = new THREE.Color(site.biomeId === 'volcanic' ? 0x181313 : 0x5d5852);
+                const cTmp = new THREE.Color();
+
+                for (let i = 0; i < pos.count; i++) {
+                    const x = pos.getX(i), z = pos.getZ(i);
+                    const y = sampleLocalHeight(x, z, site.biomeId, state.seed + state.ecoSeed);
+                    pos.setY(i, y);
+                    const t = THREE.MathUtils.clamp((y + 2.0) / 14.0, 0, 1);
+                    cTmp.copy(cLow).lerp(cHigh, t);
+                    if (y > 8.5) cTmp.lerp(cRock, THREE.MathUtils.clamp((y - 8.5) / 8.0, 0, 0.85));
+                    colors[i * 3] = cTmp.r; colors[i * 3 + 1] = cTmp.g; colors[i * 3 + 2] = cTmp.b;
+                }
+                tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                tGeo.computeVertexNormals();
+                surfaceTerrainMesh = new THREE.Mesh(
+                    tGeo,
+                    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 })
+                );
+                surfaceWorldGroup.add(surfaceTerrainMesh);
+
+                // Water / Lava Plane
+                if (hasWater) {
+                    const isLava = site.biomeId === 'volcanic';
+                    surfaceWaterMesh = new THREE.Mesh(
+                        new THREE.PlaneGeometry(size, size, 48, 48),
+                        new THREE.MeshStandardMaterial({
+                            color: pal.water,
+                            emissive: isLava ? 0xff3b00 : 0x052840,
+                            emissiveIntensity: isLava ? 1.2 : 0.12,
+                            transparent: !isLava,
+                            opacity: isLava ? 1.0 : 0.78,
+                            roughness: isLava ? 0.45 : 0.15,
+                            metalness: isLava ? 0.1 : 0.65
+                        })
+                    );
+                    surfaceWaterMesh.rotation.x = -Math.PI / 2;
+                    surfaceWaterMesh.position.y = waterLevel;
+                    surfaceWorldGroup.add(surfaceWaterMesh);
+                }
+
+                // Spawn player on solid scenic footing
+                const spawnY = Math.max(waterLevel + 1.8, sampleLocalHeight(0, 18, site.biomeId, state.seed + state.ecoSeed) + 2.4);
+                surfaceCamera.position.set(0, spawnY, 18);
+            }
+
+            // --------------------------------------------------------
+            // PROCEDURAL FLORA (InstancedMesh for crisp 60fps)
+            // --------------------------------------------------------
+            const floraCountBase = Math.round((site.biomeId === 'gas' ? 0 : 95) * state.floraDensity);
+            const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 3.6, 7);
+            trunkGeo.translate(0, 1.8, 0);
+            const canopyGeo = (site.biomeId === 'alpine' || site.biomeId === 'tundra')
+                ? new THREE.ConeGeometry(1.9, 5.2, 7)
+                : (site.biomeId === 'jungle' || state.exoticness > 0.65)
+                    ? new THREE.DodecahedronGeometry(1.85, 0)
+                    : new THREE.IcosahedronGeometry(1.75, 1);
+            canopyGeo.translate(0, site.biomeId === 'alpine' ? 4.8 : 4.2, 0);
+
+            const trunkMat = new THREE.MeshStandardMaterial({ color: pal.trunk, roughness: 0.9 });
+            const isGlowFlora = (state.exoticness > 0.52 || site.biomeId === 'jungle' || site.biomeId === 'tundra' || site.biomeId === 'volcanic');
+            const canopyMat = new THREE.MeshStandardMaterial({
+                color: pal.leaf,
+                emissive: isGlowFlora ? new THREE.Color(pal.bio) : new THREE.Color(0x000000),
+                emissiveIntensity: isGlowFlora ? 0.45 : 0.0,
+                roughness: 0.72
+            });
+
+            if (floraCountBase > 0) {
+                const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, floraCountBase);
+                const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, floraCountBase);
+                const dummy = new THREE.Object3D();
+                let placed = 0;
+                for (let i = 0; i < floraCountBase * 3 && placed < floraCountBase; i++) {
+                    const ang = rng() * Math.PI * 2;
+                    const rad = 10 + Math.pow(rng(), 0.72) * (site.biomeId === 'coast' ? 32 : 82);
+                    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+                    const y = sampleLocalHeight(x, z, site.biomeId, state.seed + state.ecoSeed);
+                    if (hasWater && y < waterLevel + 0.3) continue;
+                    const sc = (0.65 + rng() * 0.95) * state.floraScale * (site.biomeId === 'desert' ? 0.65 : 1.0);
+                    dummy.position.set(x, y - 0.15, z);
+                    dummy.rotation.set((rng() - 0.5) * 0.08, rng() * Math.PI * 2, (rng() - 0.5) * 0.08);
+                    dummy.scale.set(sc, sc * (0.85 + rng() * 0.45), sc);
+                    dummy.updateMatrix();
+                    trunkInst.setMatrixAt(placed, dummy.matrix);
+                    canopyInst.setMatrixAt(placed, dummy.matrix);
+                    placed++;
+                }
+                trunkInst.count = placed; canopyInst.count = placed;
+                trunkInst.instanceMatrix.needsUpdate = true; canopyInst.instanceMatrix.needsUpdate = true;
+                const treeSpecies = makeSpecies(rng, 'Flora', site.biomeName, 'Photosynthetic', 6.5 * state.floraScale, 1400, isGlowFlora ? 'Bioluminescent canopy stores twilight photons and emits soft rhythmic light across the canopy floor.' : 'Deep root networks anchor this hardy species against shifting planetary winds.');
+                canopyInst.userData.species = treeSpecies;
+                trunkInst.userData.species = treeSpecies;
+                surfaceWorldGroup.add(trunkInst, canopyInst);
+                scannableMeshes.push(canopyInst, trunkInst);
+
+                // Understory glowing crystal spires / flowers / tufts
+                const bushCount = Math.round(140 * state.floraDensity);
+                const bushGeo = (site.biomeId === 'tundra' || state.exoticness > 0.6) ? new THREE.OctahedronGeometry(0.45, 0) : new THREE.DodecahedronGeometry(0.42, 0);
+                bushGeo.translate(0, 0.32, 0);
+                const bushMat = new THREE.MeshStandardMaterial({
+                    color: pal.leafAlt,
+                    emissive: isGlowFlora ? new THREE.Color(pal.bio) : new THREE.Color(0x000000),
+                    emissiveIntensity: isGlowFlora ? 0.65 : 0.0,
+                    roughness: 0.65
+                });
+                const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
+                let bPlaced = 0;
+                for (let i = 0; i < bushCount * 2 && bPlaced < bushCount; i++) {
+                    const ang = rng() * Math.PI * 2;
+                    const rad = 5 + rng() * (site.biomeId === 'coast' ? 30 : 75);
+                    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+                    const y = sampleLocalHeight(x, z, site.biomeId, state.seed + state.ecoSeed);
+                    if (hasWater && y < waterLevel + 0.15) continue;
+                    const sc = (0.55 + rng() * 0.9) * state.floraScale;
+                    dummy.position.set(x, y - 0.05, z);
+                    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+                    dummy.scale.set(sc, sc * (0.7 + rng() * 0.8), sc);
+                    dummy.updateMatrix();
+                    bushInst.setMatrixAt(bPlaced, dummy.matrix);
+                    bPlaced++;
+                }
+                bushInst.count = bPlaced;
+                bushInst.instanceMatrix.needsUpdate = true;
+                bushInst.userData.species = makeSpecies(rng, 'Flora', site.biomeName, 'Atmospheric Mineral', 0.9 * state.floraScale, 42, 'Low-lying understory cluster providing shelter for ambient pollinators and spore clouds.');
+                surfaceWorldGroup.add(bushInst);
+                scannableMeshes.push(bushInst);
+            }
+
+            // --------------------------------------------------------
+            // ARTICULATED TERRESTRIAL ANIMALS (Grazers / Striders)
+            // --------------------------------------------------------
+            const landFaunaCount = site.biomeId === 'gas' ? 0 : Math.round(9 * state.faunaDensity);
+            const grazerSpecies = makeSpecies(
+                rng, 'Terrestrial Fauna', site.biomeName, 'Peaceful Grazer',
+                THREE.MathUtils.clamp(2.2 / Math.sqrt(state.gravity), 1.1, 3.6),
+                260 * state.gravity,
+                `Adapted to ${state.gravity.toFixed(2)}g gravity with ${state.gravity < 0.85 ? 'slender elongated limbs for graceful bounding strides.' : 'sturdy wide-set legs built for enduring long seasonal migrations.'}`
+            );
+            const legScaleY = THREE.MathUtils.clamp(1.0 / Math.pow(state.gravity, 0.35), 0.72, 1.45);
+            const bodyCol = new THREE.Color(pal.bio).lerp(new THREE.Color(0xe2e8f0), 0.55);
+
+            for (let i = 0; i < landFaunaCount; i++) {
+                const g = new THREE.Group();
+                const mat = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.65, emissive: state.exoticness > 0.65 ? new THREE.Color(pal.bio) : 0x000000, emissiveIntensity: 0.25 });
+                const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.95, 6, 12), mat);
+                body.rotation.x = Math.PI / 2; body.position.y = 0.95 * legScaleY;
+                body.userData.species = grazerSpecies;
+                const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 0.85, 8), mat);
+                neck.position.set(0, 1.32 * legScaleY, 0.58); neck.rotation.x = 0.45;
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat);
+                head.position.set(0, 1.65 * legScaleY, 0.86);
+                const legs = [];
+                [[-0.24, 0.42], [0.24, 0.42], [-0.24, -0.42], [0.24, -0.42]].forEach(([lx, lz]) => {
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.95 * legScaleY, 6), mat);
+                    leg.position.set(lx, 0.48 * legScaleY, lz);
+                    g.add(leg); legs.push(leg);
+                });
+                g.add(body, neck, head);
+                const ang = rng() * Math.PI * 2;
+                const rad = 12 + rng() * (site.biomeId === 'coast' ? 20 : 38);
+                g.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
+                g.userData.species = grazerSpecies;
+                surfaceWorldGroup.add(g);
+                scannableMeshes.push(body);
+                currentCreatures.push({ group: g, legs, head, angle: rng() * Math.PI * 2, speed: 1.2 + rng() * 1.4, phase: rng() * 6.28, centerX: g.position.x, centerZ: g.position.z, orbitR: 6 + rng() * 9 });
+            }
+
+            // --------------------------------------------------------
+            // AERIAL FLYERS (Birds / Winged Gliders / Sky-Jellies)
+            // --------------------------------------------------------
+            const flyerCount = Math.round(10 * state.faunaDensity);
+            const flyerSpecies = makeSpecies(rng, 'Aerial Fauna', site.biomeName, site.biomeId === 'gas' ? 'Cloud-Filter Feeder' : 'Sky Glider', 1.4, 18, site.biomeId === 'gas' ? 'Buoyant translucent bell drifts effortlessly on planetary jet streams.' : 'Uses broad thermal-riding wings to circle high above clearing mists.');
+            const fMat = new THREE.MeshStandardMaterial({ color: pal.bio, emissive: pal.bio, emissiveIntensity: site.biomeId === 'gas' ? 0.9 : 0.35, side: THREE.DoubleSide });
+
+            for (let i = 0; i < flyerCount; i++) {
+                const fg = new THREE.Group();
+                const wingL = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45), fMat);
+                wingL.position.x = -0.55;
+                const wingR = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45), fMat);
+                wingR.position.x = 0.55;
+                const fBody = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.75, 6), fMat);
+                fBody.rotation.x = Math.PI / 2;
+                fBody.userData.species = flyerSpecies;
+                fg.add(fBody, wingL, wingR);
+                surfaceWorldGroup.add(fg);
+                scannableMeshes.push(fBody);
+                currentFlyers.push({ group: fg, wingL, wingR, r: 16 + rng() * 34, y: 12 + rng() * 18, speed: 0.22 + rng() * 0.26, phase: rng() * Math.PI * 2 });
+            }
+
+            // --------------------------------------------------------
+            // AQUATIC SCHOOLING LIFE (when water is present)
+            // --------------------------------------------------------
+            if (hasWater && site.biomeId !== 'volcanic') {
+                const fishCount = Math.round(12 * state.faunaDensity);
+                const fishSpecies = makeSpecies(rng, 'Aquatic Fauna', site.biomeName, 'Filter Swimmer', 0.6, 4.5, 'Graceful bioluminescent swimmer gliding in synchronized schools beneath the shallow waves.');
+                const fishMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.5 });
+                for (let i = 0; i < fishCount; i++) {
+                    const fm = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 6), fishMat);
+                    fm.rotation.x = Math.PI / 2;
+                    fm.userData.species = fishSpecies;
+                    surfaceWorldGroup.add(fm);
+                    scannableMeshes.push(fm);
+                    currentSwimmers.push({ mesh: fm, r: 22 + rng() * 26, y: waterLevel - 0.35 - rng() * 0.8, speed: 0.3 + rng() * 0.25, phase: rng() * Math.PI * 2 });
+                }
+            }
+
+            // --------------------------------------------------------
+            // AMBIENT FIREFLIES / LUMINOUS SPORES
+            // --------------------------------------------------------
+            const ffCount = 140;
+            const ffPos = new Float32Array(ffCount * 3);
+            for (let i = 0; i < ffCount; i++) {
+                ffPos[i * 3] = (rng() - 0.5) * 75;
+                ffPos[i * 3 + 1] = 1.2 + rng() * 9.5;
+                ffPos[i * 3 + 2] = (rng() - 0.5) * 75;
+            }
+            const ffGeo = new THREE.BufferGeometry();
+            ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+            fireflyPoints = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color: pal.bio, size: 0.28, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+            surfaceWorldGroup.add(fireflyPoints);
+
+            // Scan Highlight Ring
+            scanRingMesh = new THREE.Mesh(
+                new THREE.RingGeometry(1.1, 1.32, 32),
+                new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false })
+            );
+            scanRingMesh.rotation.x = -Math.PI / 2;
+            scanRingMesh.visible = false;
+            surfaceWorldGroup.add(scanRingMesh);
+
+            updateSurfaceTelemetry();
+            updateSurfaceLighting();
+        }
+
+        function updateSurfaceLighting() {
+            const elevAngle = (state.timeOfDay - 0.25) * Math.PI * 2; // 0.5 = noon (straight up)
+            const sy = Math.sin(elevAngle);
+            const sx = Math.cos(elevAngle) * 0.85;
+            const sz = -0.52;
+            const sDir = new THREE.Vector3(sx, sy, sz).normalize();
+            skyUniforms.uSunDir.value.copy(sDir);
+            surfSunLight.position.copy(sDir).multiplyScalar(120);
+            surfSunSprite.position.copy(sDir).multiplyScalar(210);
+
+            const dayAmt = THREE.MathUtils.clamp((sy + 0.12) / 0.55, 0, 1);
+            surfSunLight.intensity = 0.08 + dayAmt * 2.3;
+            surfAmbLight.intensity = 0.22 + dayAmt * 0.72;
+            surfAurora.material.uniforms.uVis.value = THREE.MathUtils.clamp(1.15 - dayAmt * 1.1, 0.05, 1.0);
+            if (fireflyPoints) fireflyPoints.material.opacity = THREE.MathUtils.clamp(1.0 - dayAmt * 0.75, 0.15, 0.95);
+
+            const fogCol = new THREE.Color(state.atmoColor).lerp(new THREE.Color(0x030712), 1.0 - dayAmt * 0.9);
+            surfFog.color.copy(fogCol);
+            surfFog.density = THREE.MathUtils.lerp(0.0028, 0.0065, state.atmoDensity * 0.65);
+
+            const hrs = Math.floor(state.timeOfDay * 24) % 24;
+            const mins = Math.floor((state.timeOfDay * 24 - hrs) * 60);
+            document.getElementById('val-tod').textContent = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+        }
+
+        // ============================================================
+        // 7. LANDING & TAKEOFF TRANSITIONS
+        // ============================================================
+        let isTransitioning = false;
+        function landAt(lat, lon) {
+            if (isTransitioning) return;
+            isTransitioning = true;
+            state.landingLat = THREE.MathUtils.clamp(lat, -88, 88);
+            state.landingLon = lon;
+            state.hasLanded = true;
+            const fade = document.getElementById('fade-overlay');
+            fade.style.opacity = '1';
+            document.getElementById('orbit-tooltip').style.opacity = '0';
+            playWhoosh();
+
+            setTimeout(() => {
+                state.mode = 'surface';
+                buildSurfaceWorld();
+                updateBeaconPosition();
+                updateModeUI();
+                updateAudioMix();
+                surfaceLookYaw = 0; surfaceLookPitch = -0.05;
+                fade.style.opacity = '0';
+                isTransitioning = false;
+            }, 520);
+        }
+
+        function takeOffToOrbit() {
+            if (isTransitioning || state.mode === 'orbit') return;
+            isTransitioning = true;
+            const fade = document.getElementById('fade-overlay');
+            fade.style.opacity = '1';
+            document.getElementById('scanner-card').style.opacity = '0';
+            document.getElementById('scanner-card').style.pointerEvents = 'none';
+            playWhoosh();
+
+            setTimeout(() => {
+                state.mode = 'orbit';
+                updateModeUI();
+                updateAudioMix();
+                fade.style.opacity = '0';
+                isTransitioning = false;
+            }, 520);
+        }
+
+        function updateBeaconPosition() {
+            if (!state.hasLanded) { beaconPin.visible = false; return; }
+            const d = latLonToDir(state.landingLat, state.landingLon);
+            beaconPin.position.copy(d).multiplyScalar(PLANET_RADIUS * 1.008);
+            beaconPin.lookAt(d.clone().multiplyScalar(2.0));
+            beaconPin.visible = true;
+        }
+
+        function updateModeUI() {
+            const isSurf = state.mode === 'surface';
+            document.getElementById('mode-label').textContent = isSurf ? 'SURFACE EXPLORATION' : 'ORBITAL VIEW';
+            document.getElementById('mode-action-text').textContent = isSurf ? 'Return to Orbit (T)' : 'Land Anywhere';
+            document.getElementById('mode-dot').className = 'w-2.5 h-2.5 rounded-full animate-pulse ' + (isSurf ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' : 'bg-sky-400 shadow-[0_0_10px_#38bdf8]');
+            document.getElementById('hud-orbit').classList.toggle('hidden', isSurf);
+            document.getElementById('hud-surface').classList.toggle('hidden', !isSurf);
+            document.getElementById('surface-tod-bar').classList.toggle('hidden', !isSurf);
+            document.getElementById('hint-text').textContent = isSurf
+                ? 'Drag to look • WASD to move • Click plants & animals to scan'
+                : 'Hover & click anywhere on the planet to land';
+            orbitControls.enabled = !isSurf;
+        }
+
+        // ============================================================
+        // 8. INPUT HANDLING: ORBIT RAYCASTING + SURFACE EXPLORATION
+        // ============================================================
+        const raycaster = new THREE.Raycaster();
+        const mouseNDC = new THREE.Vector2();
+        let pointerDownPos = { x: 0, y: 0 };
+        let isDraggingCanvas = false;
+        let surfaceLookYaw = 0, surfaceLookPitch = -0.04;
+        const keys = {};
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+            isDraggingCanvas = true;
+        });
+        window.addEventListener('pointerup', (e) => {
+            const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+            isDraggingCanvas = false;
+            if (e.target !== renderer.domElement || dist > 6) return;
+
+            mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            if (state.mode === 'orbit') {
+                raycaster.setFromCamera(mouseNDC, orbitCamera);
+                const hits = raycaster.intersectObject(planetMesh);
+                if (hits.length > 0) {
+                    const localPt = planetSpinGroup.worldToLocal(hits[0].point.clone()).normalize();
+                    const { lat, lon } = dirToLatLon(localPt);
+                    landAt(lat, lon);
+                }
+            } else {
+                // Xenobiology Field Scanner raycast
+                raycaster.setFromCamera(mouseNDC, surfaceCamera);
+                const hits = raycaster.intersectObjects(scannableMeshes, false);
+                if (hits.length > 0 && hits[0].object.userData.species) {
+                    const sp = hits[0].object.userData.species;
+                    document.getElementById('sc-cat').textContent = sp.category;
+                    document.getElementById('sc-diet').textContent = sp.diet;
+                    document.getElementById('sc-name').textContent = sp.name;
+                    document.getElementById('sc-sci').textContent = sp.sci;
+                    document.getElementById('sc-height').textContent = sp.height;
+                    document.getElementById('sc-mass').textContent = sp.mass;
+                    document.getElementById('sc-grav').textContent = `${state.gravity.toFixed(2)} g`;
+                    document.getElementById('sc-note').textContent = sp.note;
+                    const card = document.getElementById('scanner-card');
+                    card.style.opacity = '1'; card.style.pointerEvents = 'auto'; card.style.transform = 'translateX(0)';
+                    if (scanRingMesh) {
+                        scanRingMesh.position.set(hits[0].point.x, hits[0].point.y + 0.15, hits[0].point.z);
+                        scanRingMesh.visible = true;
+                    }
+                    playScanChime();
+                }
+            }
+        });
+
+        renderer.domElement.addEventListener('pointermove', (e) => {
+            if (state.mode === 'surface') {
+                if (isDraggingCanvas) {
+                    surfaceLookYaw -= e.movementX * 0.0042;
+                    surfaceLookPitch = THREE.MathUtils.clamp(surfaceLookPitch - e.movementY * 0.0042, -1.25, 1.35);
+                }
+                return;
+            }
+            if (isDraggingCanvas) {
+                document.getElementById('orbit-tooltip').style.opacity = '0';
+                reticleMesh.visible = false;
+                return;
+            }
+            mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouseNDC, orbitCamera);
+            const hits = raycaster.intersectObject(planetMesh);
+            const tt = document.getElementById('orbit-tooltip');
+            if (hits.length > 0) {
+                const localDir = planetSpinGroup.worldToLocal(hits[0].point.clone()).normalize();
+                const { lat, lon } = dirToLatLon(localDir);
+                const info = classifySite(localDir);
+                reticleMesh.position.copy(localDir).multiplyScalar(PLANET_RADIUS * 1.006);
+                reticleMesh.lookAt(localDir.clone().multiplyScalar(2.0));
+                reticleMesh.visible = true;
+                tt.style.left = `${e.clientX}px`; tt.style.top = `${e.clientY}px`; tt.style.opacity = '1';
+                document.getElementById('tt-biome').textContent = info.biomeName;
+                document.getElementById('tt-latlon').textContent = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+                document.getElementById('tt-elev').textContent = `${info.elevM} m`;
+                document.getElementById('tt-temp').textContent = `${info.localTemp} °C`;
+            } else {
+                reticleMesh.visible = false;
+                tt.style.opacity = '0';
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.key === 'h' || e.key === 'H') toggleHideUI();
+            if (e.key === ' ') { e.preventDefault(); togglePlayPause(); }
+            if ((e.key === 't' || e.key === 'T' || e.key === 'Escape') && state.mode === 'surface') takeOffToOrbit();
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        // ============================================================
+        // 9. SYNC UNIFORMS, TELEMETRY & UI BINDINGS
+        // ============================================================
+        function syncAll() {
+            planetUniforms.uOceanLevel.value = state.oceanLevel;
+            planetUniforms.uScale.value = state.continentScale;
+            planetUniforms.uRelief.value = state.mountainRelief;
+            planetUniforms.uTemp.value = state.temperature;
+            planetUniforms.uCities.value = state.cityLights;
+            planetUniforms.uOceanColor.value.set(state.oceanColor);
+            planetUniforms.uLandColor.value.set(state.landColor);
+            planetUniforms.uAtmoColor.value.set(state.atmoColor);
+            planetUniforms.uAtmoDensity.value = state.atmoDensity;
+            planetUniforms.uSunsetWarmth.value = state.sunsetWarmth;
+            planetUniforms.uCloudCoverage.value = state.cloudCoverage;
+            planetUniforms.uCloudWind.value = state.cloudWind;
+            planetUniforms.uLavaMode.value = state.lavaMode;
+            planetUniforms.uGasMode.value = state.gasMode;
+            planetUniforms.uSeed.value.set(...getSeedVec3(state.seed));
+            planetTiltGroup.rotation.z = THREE.MathUtils.degToRad(state.axialTilt);
+            ringMesh.visible = state.showRings;
+            ringMesh.rotation.x = Math.PI / 2 + THREE.MathUtils.degToRad(state.ringTilt);
+            ringMat.uniforms.uOpacity.value = state.ringOpacity;
+            orbitAurora.visible = state.auroraEnabled;
+            moons[0].pivot.visible = state.moonsCount >= 1;
+            moons[1].pivot.visible = state.moonsCount >= 2;
+            const rad = THREE.MathUtils.degToRad(state.sunAngle);
+            sunDir.set(Math.sin(rad), 0.26, Math.cos(rad)).normalize();
+            planetUniforms.uSunDir.value.copy(sunDir);
+            orbitSunSprite.position.copy(sunDir).multiplyScalar(42);
+
+            // Cosmos
+            cosmosUniforms.uNebIntensity.value = state.nebulaIntensity;
+            cosmosUniforms.uNebScale.value = state.nebulaScale;
+            cosmosUniforms.uStarBrightness.value = state.starBrightness;
+            cosmosUniforms.uTwinkle.value = state.twinkleSpeed;
+            cosmosUniforms.uMwIntensity.value = state.mwIntensity;
+            cosmosUniforms.uMwTilt.value = THREE.MathUtils.degToRad(state.mwTilt);
+            cosmosUniforms.uCol1.value.set(state.nebColor1);
+            cosmosUniforms.uCol2.value.set(state.nebColor2);
+            cosmosUniforms.uCol3.value.set(state.nebColor3);
+            starPointsMat.opacity = THREE.MathUtils.clamp(state.starBrightness * 0.85, 0.1, 1.0);
+            galaxiesGroup.children.forEach(g => { g.material.uniforms.uGlow.value = state.galaxyScale; });
+
+            updateOrbitTelemetry();
+        }
+
+        function updateOrbitTelemetry() {
+            const wc = state.gasMode > 0.5 ? 'Gas Giant' : state.lavaMode > 0.5 ? 'Volcanic' : state.temperature < 0.22 ? 'Cryo World' : state.oceanLevel < 0.16 ? 'Arid Desert' : state.oceanLevel > 0.68 ? 'Oceanic' : 'Terran';
+            document.getElementById('tel-type').textContent = wc;
+            document.getElementById('tel-grav').textContent = `${state.gravity.toFixed(2)} g`;
+            document.getElementById('tel-temp').textContent = `${(state.lavaMode > 0.5 ? 380 + state.temperature * 420 : -65 + state.temperature * 150).toFixed(1)} °C`;
+            document.getElementById('tel-ocean').textContent = state.gasMode > 0.5 ? 'N/A' : `${Math.round(Math.min(98, state.oceanLevel * 138))}%`;
+            document.getElementById('tel-moons').textContent = state.moonsCount;
+            document.getElementById('tel-seed').textContent = state.seed;
+            document.getElementById('seed-display').textContent = state.seed;
+        }
+        function updateSurfaceTelemetry() {
+            if (!currentSite) return;
+            document.getElementById('surf-biome').textContent = currentSite.biomeName;
+            document.getElementById('surf-coords').textContent = `${Math.abs(state.landingLat).toFixed(1)}°${state.landingLat >= 0 ? 'N' : 'S'} ${Math.abs(state.landingLon).toFixed(1)}°${state.landingLon >= 0 ? 'E' : 'W'}`;
+            document.getElementById('surf-elev').textContent = `${currentSite.elevM} m`;
+            document.getElementById('surf-temp').textContent = `${currentSite.localTemp} °C`;
+            document.getElementById('surf-life').textContent = `${currentCreatures.length + currentFlyers.length + currentSwimmers.length} fauna`;
+            document.getElementById('surf-move').textContent = state.flyMode ? 'Hover Fly' : 'Walk';
+        }
+
+        function setToggle(id, active) { document.getElementById(id).classList.toggle('active', active); }
+        function showToast(msg) {
+            const t = document.getElementById('toast'); t.textContent = msg; t.style.opacity = '1';
+            setTimeout(() => { t.style.opacity = '0'; }, 1800);
+        }
+        function bindSlider(id, valId, key, fmt = v => v.toFixed(2), onCh = null) {
+            document.getElementById(id).addEventListener('input', (e) => {
+                state[key] = parseFloat(e.target.value);
+                document.getElementById(valId).textContent = fmt(state[key]);
+                syncAll();
+                if (onCh) onCh();
+            });
+        }
+
+        bindSlider('sl-ocean', 'val-ocean', 'oceanLevel');
+        bindSlider('sl-scale', 'val-scale', 'continentScale');
+        bindSlider('sl-relief', 'val-relief', 'mountainRelief');
+        bindSlider('sl-temp', 'val-temp', 'temperature');
+        bindSlider('sl-cities', 'val-cities', 'cityLights');
+        bindSlider('sl-grav', 'val-grav', 'gravity');
+        bindSlider('sl-atmo', 'val-atmo', 'atmoDensity');
+        bindSlider('sl-sunset', 'val-sunset', 'sunsetWarmth');
+        bindSlider('sl-cloud', 'val-cloud', 'cloudCoverage');
+        bindSlider('sl-wind', 'val-wind', 'cloudWind');
+        bindSlider('sl-tilt', 'val-tilt', 'axialTilt', v => `${v.toFixed(1)}°`);
+        bindSlider('sl-rot', 'val-rot', 'rotSpeed', v => `${v.toFixed(2)}x`);
+        bindSlider('sl-sun', 'val-sun', 'sunAngle', v => `${Math.round(v)}°`);
+        bindSlider('sl-ring-tilt', 'val-ring-tilt', 'ringTilt', v => `${Math.round(v)}°`);
+        bindSlider('sl-ring-op', 'val-ring-op', 'ringOpacity');
+        // Cosmos
+        bindSlider('sl-neb-int', 'val-neb-int', 'nebulaIntensity');
+        bindSlider('sl-neb-scale', 'val-neb-scale', 'nebulaScale');
+        bindSlider('sl-star-br', 'val-star-br', 'starBrightness');
+        bindSlider('sl-twinkle', 'val-twinkle', 'twinkleSpeed');
+        bindSlider('sl-gal-cnt', 'val-gal-cnt', 'galaxyCount', v => `${Math.round(v)}`, rebuildGalaxies);
+        bindSlider('sl-gal-sc', 'val-gal-sc', 'galaxyScale', v => v.toFixed(2), rebuildGalaxies);
+        bindSlider('sl-mw-int', 'val-mw-int', 'mwIntensity');
+        bindSlider('sl-mw-tilt', 'val-mw-tilt', 'mwTilt', v => `${Math.round(v)}°`);
+        // Life
+        bindSlider('sl-flora-d', 'val-flora-d', 'floraDensity', v => v.toFixed(2), () => { if (state.mode === 'surface') buildSurfaceWorld(); });
+        bindSlider('sl-fauna-d', 'val-fauna-d', 'faunaDensity', v => v.toFixed(2), () => { if (state.mode === 'surface') buildSurfaceWorld(); });
+        bindSlider('sl-exotic', 'val-exotic', 'exoticness', v => v.toFixed(2), () => { if (state.mode === 'surface') buildSurfaceWorld(); });
+        bindSlider('sl-flora-s', 'val-flora-s', 'floraScale', v => v.toFixed(2), () => { if (state.mode === 'surface') buildSurfaceWorld(); });
+        bindSlider('sl-tod', 'val-tod', 'timeOfDay', v => `${String(Math.floor(v * 24) % 24).padStart(2, '0')}:00`, updateSurfaceLighting);
+
+        ['ocean', 'land', 'atmo'].forEach(k => document.getElementById(`col-${k}`).addEventListener('input', e => { state[`${k}Color`] = e.target.value; syncAll(); if (state.mode === 'surface') updateSurfaceLighting(); }));
+        ['neb1', 'neb2', 'neb3'].forEach((k, i) => document.getElementById(`col-${k}`).addEventListener('input', e => { state[`nebColor${i + 1}`] = e.target.value; syncAll(); }));
+
+        // Toggles
+        document.getElementById('tog-aurora').addEventListener('click', () => { state.auroraEnabled = !state.auroraEnabled; setToggle('tog-aurora', state.auroraEnabled); syncAll(); if (state.mode === 'surface') surfAurora.visible = state.auroraEnabled; });
+        document.getElementById('tog-lava').addEventListener('click', () => { state.lavaMode = state.lavaMode > 0.5 ? 0 : 1; if (state.lavaMode) state.gasMode = 0; setToggle('tog-lava', !!state.lavaMode); setToggle('tog-gas', !!state.gasMode); syncAll(); });
+        document.getElementById('tog-gas').addEventListener('click', () => { state.gasMode = state.gasMode > 0.5 ? 0 : 1; if (state.gasMode) state.lavaMode = 0; setToggle('tog-gas', !!state.gasMode); setToggle('tog-lava', !!state.lavaMode); syncAll(); });
+        document.getElementById('tog-autosun').addEventListener('click', () => { state.autoSun = !state.autoSun; setToggle('tog-autosun', state.autoSun); });
+        document.getElementById('tog-rings').addEventListener('click', () => { state.showRings = !state.showRings; setToggle('tog-rings', state.showRings); syncAll(); });
+
+        // Presets
+        document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => {
+            Object.assign(state, PRESETS[btn.dataset.preset]); state.preset = btn.dataset.preset;
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('border-sky-400/60', b === btn));
+            syncAll(); if (state.mode === 'surface') buildSurfaceWorld();
+        }));
+        document.querySelectorAll('.cpreset-btn').forEach(btn => btn.addEventListener('click', () => {
+            Object.assign(state, COSMOS_PRESETS[btn.dataset.cpreset]);
+            document.getElementById('col-neb1').value = state.nebColor1;
+            document.getElementById('col-neb2').value = state.nebColor2;
+            document.getElementById('col-neb3').value = state.nebColor3;
+            document.querySelectorAll('.cpreset-btn').forEach(b => b.classList.toggle('border-sky-400/60', b === btn));
+            syncAll(); rebuildGalaxies();
+        }));
+        document.getElementById('btn-rand-cosmos').addEventListener('click', () => {
+            state.cosmosSeed = Math.floor(Math.random() * 99999);
+            cosmosUniforms.uSeed.value.set(Math.random() * 15, Math.random() * 15, Math.random() * 15);
+            const h = () => '#' + new THREE.Color().setHSL(Math.random(), 0.78, 0.45).getHexString();
+            state.nebColor1 = h(); state.nebColor2 = h(); state.nebColor3 = h();
+            document.getElementById('col-neb1').value = state.nebColor1;
+            document.getElementById('col-neb2').value = state.nebColor2;
+            document.getElementById('col-neb3').value = state.nebColor3;
+            syncAll(); rebuildGalaxies(); showToast('Cosmos randomized');
+        });
+
+        // Buttons & Tabs
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+            const tab = btn.dataset.tab;
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                const a = b.dataset.tab === tab;
+                b.classList.toggle('text-sky-300', a); b.classList.toggle('border-sky-400', a); b.classList.toggle('bg-sky-400/5', a);
+                b.classList.toggle('text-slate-400', !a); b.classList.toggle('border-transparent', !a);
+            });
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('hidden', c.id !== `tab-${tab}`));
+        }));
+
+        document.querySelectorAll('.moon-btn').forEach(btn => btn.addEventListener('click', () => { state.moonsCount = parseInt(btn.dataset.moons); syncAll(); }));
+        document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => {
+            const rad = THREE.MathUtils.degToRad(state.sunAngle);
+            const c = btn.dataset.cam;
+            if (c === 'hero') orbitCamera.position.set(0.35, 0.45, 3.35);
+            else if (c === 'terminator') orbitCamera.position.set(Math.sin(rad + 1.45) * 3.0, 0.35, Math.cos(rad + 1.45) * 3.0);
+            else if (c === 'night') orbitCamera.position.set(-Math.sin(rad) * 3.2, 0.4, -Math.cos(rad) * 3.2);
+            else orbitCamera.position.set(0.1, 3.4, 0.55);
+        }));
+        document.querySelectorAll('.tod-btn').forEach(btn => btn.addEventListener('click', () => { state.timeOfDay = parseFloat(btn.dataset.tod); document.getElementById('sl-tod').value = state.timeOfDay; updateSurfaceLighting(); }));
+        document.getElementById('btn-walk-fly').addEventListener('click', (e) => { state.flyMode = !state.flyMode; e.target.textContent = `Fly: ${state.flyMode ? 'On' : 'Off'}`; updateSurfaceTelemetry(); });
+        document.getElementById('btn-mode-action').addEventListener('click', () => { if (state.mode === 'orbit') landAt((Math.random() - 0.5) * 110, (Math.random() - 0.5) * 300); else takeOffToOrbit(); });
+        document.getElementById('btn-land-random').addEventListener('click', () => landAt((Math.random() - 0.5) * 120, (Math.random() - 0.5) * 320));
+        document.getElementById('btn-return-orbit').addEventListener('click', takeOffToOrbit);
+        document.getElementById('btn-reseed-eco').addEventListener('click', () => { state.ecoSeed = Math.floor(Math.random() * 99999); if (state.mode === 'surface') buildSurfaceWorld(); showToast('Ecosystem reseeded'); });
+        document.querySelectorAll('.jump-btn').forEach(btn => btn.addEventListener('click', () => {
+            const j = btn.dataset.jump;
+            if (j === 'polar') landAt(76, 15);
+            else if (j === 'desert') landAt(12, 48);
+            else if (j === 'coast') landAt(6, -32);
+            else landAt(22, 10);
+        }));
+        document.getElementById('sc-close').addEventListener('click', () => {
+            document.getElementById('scanner-card').style.opacity = '0';
+            document.getElementById('scanner-card').style.pointerEvents = 'none';
+            if (scanRingMesh) scanRingMesh.visible = false;
+        });
+        document.getElementById('btn-randomize').addEventListener('click', () => { state.seed = Math.floor(10000 + Math.random() * 89999); syncAll(); if (state.mode === 'surface') buildSurfaceWorld(); });
+        document.getElementById('btn-toggle-sidebar').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('collapsed'));
+        let uiHidden = false;
+        function toggleHideUI() { uiHidden = !uiHidden; document.body.classList.toggle('ui-hidden', uiHidden); document.getElementById('hide-ui-label').textContent = uiHidden ? 'Show UI' : 'Hide UI'; }
+        document.getElementById('btn-hide-ui').addEventListener('click', toggleHideUI);
+        function togglePlayPause() { state.paused = !state.paused; document.getElementById('icon-pause').classList.toggle('hidden', state.paused); document.getElementById('icon-play').classList.toggle('hidden', !state.paused); document.getElementById('play-pause-label').textContent = state.paused ? 'Paused' : 'Live'; }
+        document.getElementById('btn-play-pause').addEventListener('click', togglePlayPause);
+        document.getElementById('btn-audio').addEventListener('click', () => {
+            initAudio();
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            state.audioEnabled = !state.audioEnabled;
+            document.getElementById('icon-audio-off').classList.toggle('hidden', state.audioEnabled);
+            document.getElementById('icon-audio-on').classList.toggle('hidden', !state.audioEnabled);
+            if (!state.audioEnabled && audioCtx) { windGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.2); droneGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.2); }
+            else updateAudioMix();
+        });
+        document.getElementById('btn-snapshot').addEventListener('click', () => {
+            renderFrame();
+            const a = document.createElement('a');
+            a.href = renderer.domElement.toDataURL('image/png');
+            a.download = `aetheris-${state.mode}-${state.seed}.png`;
+            a.click();
+            showToast('PNG Snapshot saved');
+        });
+
+        window.addEventListener('resize', () => {
+            const w = window.innerWidth, h = window.innerHeight;
+            orbitCamera.aspect = w / h; orbitCamera.updateProjectionMatrix();
+            surfaceCamera.aspect = w / h; surfaceCamera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        });
+
+        // ============================================================
+        // 10. ANIMATION LOOP (DUAL-PASS: COSMOS SKYBOX → ACTIVE SCENE)
+        // ============================================================
+        const clock = new THREE.Clock();
+        const forwardVec = new THREE.Vector3();
+        const rightVec = new THREE.Vector3();
+
+        function renderFrame() {
+            const activeCam = state.mode === 'orbit' ? orbitCamera : surfaceCamera;
+            const activeScene = state.mode === 'orbit' ? orbitScene : surfaceScene;
+            // Sync Cosmos skybox rotation to follow active camera position (centered at origin)
+            cosmosDome.position.copy(activeCam.position);
+            starPoints.position.copy(activeCam.position);
+            galaxiesGroup.position.copy(activeCam.position);
+
+            renderer.clear();
+            renderer.render(cosmosScene, activeCam);
+            renderer.clearDepth();
+            renderer.render(activeScene, activeCam);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const t = clock.elapsedTime;
+
+            if (!state.paused) {
+                planetUniforms.uTime.value += dt;
+                cosmosUniforms.uTime.value += dt;
+                starPoints.rotation.y += dt * 0.0012;
+
+                if (state.mode === 'orbit') {
+                    planetSpinGroup.rotation.y += dt * 0.085 * state.rotSpeed;
+                    cloudMesh.rotation.y += dt * 0.022 * state.cloudWind;
+                    moons.forEach(m => { m.pivot.rotation.y += dt * m.speed; m.mesh.rotation.y += dt * 0.1; });
+                    if (state.autoSun) { state.sunAngle = (state.sunAngle + dt * 10) % 360; syncAll(); }
+                } else {
+                    // Animate Terrestrial Grazers
+                    currentCreatures.forEach(c => {
+                        c.angle += dt * c.speed * 0.08;
+                        const nx = c.centerX + Math.cos(c.angle) * c.orbitR;
+                        const nz = c.centerZ + Math.sin(c.angle) * c.orbitR;
+                        const ny = sampleLocalHeight(nx, nz, currentSite.biomeId, state.seed + state.ecoSeed);
+                        const tx = c.centerX + Math.cos(c.angle + 0.05) * c.orbitR;
+                        const tz = c.centerZ + Math.sin(c.angle + 0.05) * c.orbitR;
+                        c.group.position.set(nx, ny, nz);
+                        c.group.lookAt(tx, ny, tz);
+                        c.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(t * 4.5 + c.phase + (i % 2 ? Math.PI : 0)) * 0.38; });
+                        c.head.position.y = 1.65 + Math.sin(t * 1.4 + c.phase) * 0.12;
+                    });
+                    // Animate Aerial Flyers
+                    currentFlyers.forEach(f => {
+                        const a = t * f.speed + f.phase;
+                        f.group.position.set(Math.cos(a) * f.r, f.y + Math.sin(a * 2.1) * 1.6, Math.sin(a) * f.r);
+                        f.group.lookAt(Math.cos(a + 0.1) * f.r, f.y, Math.sin(a + 0.1) * f.r);
+                        const flap = Math.sin(t * 6.5 + f.phase) * 0.55;
+                        f.wingL.rotation.z = flap; f.wingR.rotation.z = -flap;
+                    });
+                    // Animate Swimmers
+                    currentSwimmers.forEach(s => {
+                        const a = t * s.speed + s.phase;
+                        s.mesh.position.set(Math.cos(a) * s.r, s.y, Math.sin(a) * s.r);
+                        s.mesh.lookAt(Math.cos(a + 0.1) * s.r, s.y, Math.sin(a + 0.1) * s.r);
+                    });
+                    // Subtle firefly drift
+                    if (fireflyPoints) fireflyPoints.rotation.y += dt * 0.02;
+                }
+            }
+
+            if (state.mode === 'orbit') {
+                orbitControls.update();
+            } else {
+                // Smooth Surface Camera Rotation & Movement
+                const euler = new THREE.Euler(surfaceLookPitch, surfaceLookYaw, 0, 'YXZ');
+                surfaceCamera.quaternion.setFromEuler(euler);
+                const spd = (keys['ShiftLeft'] || keys['ShiftRight'] ? 22 : 10) * dt;
+                forwardVec.set(0, 0, -1).applyQuaternion(surfaceCamera.quaternion);
+                if (!state.flyMode) { forwardVec.y = 0; forwardVec.normalize(); }
+                rightVec.set(1, 0, 0).applyQuaternion(surfaceCamera.quaternion); rightVec.y = 0; rightVec.normalize();
+                if (keys['KeyW'] || keys['ArrowUp']) surfaceCamera.position.addScaledVector(forwardVec, spd);
+                if (keys['KeyS'] || keys['ArrowDown']) surfaceCamera.position.addScaledVector(forwardVec, -spd);
+                if (keys['KeyD'] || keys['ArrowRight']) surfaceCamera.position.addScaledVector(rightVec, spd);
+                if (keys['KeyA'] || keys['ArrowLeft']) surfaceCamera.position.addScaledVector(rightVec, -spd);
+                if (state.flyMode) {
+                    if (keys['KeyE']) surfaceCamera.position.y += spd;
+                    if (keys['KeyQ']) surfaceCamera.position.y -= spd;
+                }
+                if (currentSite && currentSite.biomeId !== 'gas' && !state.flyMode) {
+                    const gy = sampleLocalHeight(surfaceCamera.position.x, surfaceCamera.position.z, currentSite.biomeId, state.seed + state.ecoSeed);
+                    surfaceCamera.position.y = THREE.MathUtils.lerp(surfaceCamera.position.y, Math.max(gy + 2.2, 0.8), 0.16);
+                }
+            }
+
+            renderFrame();
+        }
+
+        window.onload = () => {
+            syncAll();
+            updateModeUI();
+            animate();
+        };
+    </script>
+</body>
+</html>
